@@ -24,11 +24,11 @@ function Find-VsVars {
 }
 function Invoke-Build {
   if (-not $VsVars) { $VsVars = Find-VsVars }
-  if (-not (Test-Path (Join-Path $Root "build\build.ninja"))) {
-    $out = cmd /c "`"$VsVars`" x86 >nul && cmake -S `"$Root`" -B `"$Root\build`" -G Ninja -DENGINE=$Engine -DCMAKE_BUILD_TYPE=Release 2>&1"
+  if (-not (Test-Path (Join-Path $Root "$BuildDir\build.ninja"))) {
+    $out = cmd /c "`"$VsVars`" x86 >nul && cmake -S `"$Root`" -B `"$Root\$BuildDir`" -G Ninja -DENGINE=$Engine -DCMAKE_BUILD_TYPE=Release 2>&1"
     if ($LASTEXITCODE -ne 0) { $out | Select-Object -Last 30; throw "cmake configure failed" }
   }
-  $out = cmd /c "`"$VsVars`" x86 >nul && cmake --build `"$Root\build`" 2>&1"
+  $out = cmd /c "`"$VsVars`" x86 >nul && cmake --build `"$Root\$BuildDir`" 2>&1"
   if ($LASTEXITCODE -ne 0) { $out | Select-String 'error|FAILED' | Select-Object -First 30; throw "build failed" }
   Write-Host "build ok: $BuildDll"
 }
