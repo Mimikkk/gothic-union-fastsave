@@ -18,7 +18,13 @@
 #include "Common.h"
 #include "Diag.h"
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
+#if ENGINE_G1
+// made for the scripts of Archolos
+void ScriptHooks_On() {}
+void ScriptHooks_Off() {}
+void ScriptHooks_WriteStats(FILE*) {}
+#else
 
 static unsigned g_magic = 0;
 static int* g_inside = nullptr;
@@ -179,4 +185,5 @@ void ScriptHooks_Off() {
 }
 void ScriptHooks_WriteStats(FILE* f) { fprintf(f, "     script hooks without the script machine: %ld\n", S.hooksShort); }
 
-} // namespace Gothic_II_Addon
+#endif
+} // namespace GOTHIC_ENGINE

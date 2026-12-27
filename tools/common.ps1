@@ -7,7 +7,9 @@ $Autorun   = Join-Path $System "Autorun"
 $PluginDll = Join-Path $Autorun "zFastSaveLoad.dll"
 $Logs      = Join-Path $System "zFastSaveLoad"
 $Exe       = if (Test-Path (Join-Path $System "Gothic2.exe")) { "Gothic2.exe" } else { "GothicMod.exe" }
-$BuildDll  = Join-Path $Root $(if ($Exe -eq "Gothic2.exe") { "build\zFastSaveLoad.dll" } else { "build-g1\zFastSaveLoad.dll" })
+$BuildDir  = if ($Exe -eq "Gothic2.exe") { "build" } else { "build-g1" }
+$Engine    = if ($Exe -eq "Gothic2.exe") { "G2A" } else { "G1" }
+$BuildDll  = Join-Path $Root (Join-Path $BuildDir "zFastSaveLoad.dll")
 $VsVars    = ""   # path to vcvarsall.bat; empty = find the newest Visual Studio or Build Tools with C++
 $env:PATH += ";C:\Program Files (x86)\Microsoft Visual Studio\Installer"
 
@@ -23,7 +25,7 @@ function Find-VsVars {
 function Invoke-Build {
   if (-not $VsVars) { $VsVars = Find-VsVars }
   if (-not (Test-Path (Join-Path $Root "build\build.ninja"))) {
-    $out = cmd /c "`"$VsVars`" x86 >nul && cmake -S `"$Root`" -B `"$Root\build`" -G Ninja -DCMAKE_BUILD_TYPE=Release 2>&1"
+    $out = cmd /c "`"$VsVars`" x86 >nul && cmake -S `"$Root`" -B `"$Root\build`" -G Ninja -DENGINE=$Engine -DCMAKE_BUILD_TYPE=Release 2>&1"
     if ($LASTEXITCODE -ne 0) { $out | Select-Object -Last 30; throw "cmake configure failed" }
   }
   $out = cmd /c "`"$VsVars`" x86 >nul && cmake --build `"$Root\build`" 2>&1"

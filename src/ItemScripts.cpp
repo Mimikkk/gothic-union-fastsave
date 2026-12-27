@@ -16,13 +16,18 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_ItemScripts, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_ItemScripts, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
-static const int kFields = 0x120, kSize = 0x20C;
+#if ENGINE_G1
+static const int kFields = 0x100, kSize = 0x1E4, kInstance = 0x2E8, kStackSize = 1024;
+static const int kTexts[] = { 0x104, 0x118, 0x1EC, 0x200, 0x218, 0x240, 0x254, 0x268, 0x27C, 0x290, 0x2A4, 0x2B8 };
+#else
+static const int kFields = 0x120, kSize = 0x20C, kInstance = 0x330, kStackSize = 2048;
 // the texts of C_ITEM: 0x14 bytes each, relative to the item
 static const int kTexts[] = { 0x124, 0x138, 0x20C, 0x220, 0x234, 0x24C, 0x274, 0x288, 0x29C, 0x2B0, 0x2C4, 0x2D8, 0x2EC };
+#endif
 
 struct ItemKind {
   // numbers only: the places of texts are 0
@@ -53,9 +58,9 @@ static bool Numbers(void* item, unsigned char* out) {
 static bool SameText(zSTRING& a, zSTRING& b) { return a.Length() == b.Length() && (!a.Length() || !memcmp(a.ToChar(), b.ToChar(), a.Length())); }
 
 int __fastcall CreateInstance_h(void*, void*, int, void*);
-static auto Hook_CreateInstance = Union::CreateHook((void*)0x00792FA0, &CreateInstance_h, Union::HookType::Hook_Detours);
+static auto Hook_CreateInstance = Union::CreateHook((void*)ENG(0x00792FA0, 0x006E9BE0), &CreateInstance_h, Union::HookType::Hook_Detours);
 int __fastcall CreateInstance_h(void* self, void* edx, int index, void* fields) {
-  if ((unsigned)_ReturnAddress() != 0x00711CA0 || !g_optOn[OPT_ItemScripts] || !InSession() || !IsMainThread() || SessionKind() == K_SAVE) return Hook_CreateInstance(self, edx, index, fields);
+  if ((unsigned)_ReturnAddress() != ENG(0x00711CA0, 0x0067173F) || !g_optOn[OPT_ItemScripts] || !InSession() || !IsMainThread() || SessionKind() == K_SAVE) return Hook_CreateInstance(self, edx, index, fields);
   // the item itself: the class C_ITEM of the scripts starts at +120
   char* item = (char*)fields;
   unsigned char now[kSize];
@@ -154,26 +159,26 @@ static bool OnlyCalculates(int function, int depth = 0) {
 static void RunHandler(void* item, int handler) {
   // as LeGo does it: the register as a variable, and the stack of the script machine as it was
   static zCPar_Symbol* esi = parser->GetSymbol(zSTRING("ESI"));
-  int& depth = *(int*)0x00AB6118;
-  static int keep[2048];
+  int& depth = *(int*)ENG(0x00AB6118, 0x008DDE60);
+  static int keep[kStackSize];
   const int before = depth, old = esi->single_intdata;
-  memcpy(keep, (void*)0x00AB4118, before * 4);
+  memcpy(keep, (void*)ENG(0x00AB4118, 0x008DCE60), before * 4);
   esi->single_intdata = (int)item;
   parser->CallFunc(handler);
   esi->single_intdata = old;
-  memcpy((void*)0x00AB4118, keep, before * 4);
+  memcpy((void*)ENG(0x00AB4118, 0x008DCE60), keep, before * 4);
   depth = before;
 }
 
 // true = done, false = the hook of the scripts has to run
 bool ItemScripts_Function(void* object, int function, int handler) {
   static bool running = false;
-  if (running || !InSession() || !IsMainThread() || (unsigned)*(int*)0x00AB6118 > 2048 || !OnlyCalculates(function)) return false;
+  if (running || !InSession() || !IsMainThread() || (unsigned)*(int*)ENG(0x00AB6118, 0x008DDE60) > kStackSize || !OnlyCalculates(function)) return false;
   char* item = (char*)object;
   unsigned char now[kSize], after[kSize];
   Numbers(item, now);
   auto text = [&](size_t i) -> zSTRING& { return *(zSTRING*)(item + kTexts[i]); };
-  const int instance = *(int*)(item + 0x330);
+  const int instance = *(int*)(item + kInstance);
   auto it = g_functions.find(instance);
   bool known = it != g_functions.end() && it->second->function == function && !memcmp(now, it->second->before, kSize);
   for (size_t i = 0; known && i < std::size(kTexts); i++) known = SameText(text(i), it->second->textsBefore[i]);
@@ -213,4 +218,4 @@ void ItemScripts_WriteStats(FILE* f) {
   fprintf(f, "     functions of items: run=%ld copied=%ld BAD=%ld\n", S.functionsRun, S.functionsFast, S.functionsBad);
   fprintf(f, "     item scripts: run=%ld copied=%ld BAD=%ld\n", S.itemRun, S.itemFast, S.itemBad); }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

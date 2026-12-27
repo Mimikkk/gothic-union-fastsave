@@ -22,9 +22,9 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Heap, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Heap, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 // Plain data only: blocks are still freed while the process exits, after the destructors of this DLL have run.
 static const int kClasses = 64;                         // class c: blocks of (c + 1) * 16 bytes for requests of 16c .. 16c + 15
@@ -203,4 +203,4 @@ void Heap_SessionBegin() {
 void Heap_EnterClone() { g_thread = GetCurrentThreadId(); }
 void Heap_SessionEnd() { g_serve = false; g_check = false; }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

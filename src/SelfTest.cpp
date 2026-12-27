@@ -34,7 +34,7 @@
 #include "Diag.h"
 #include "Sampler.h"
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 void SelfTest_SetProfiler(int level);
 int  Sessions();
@@ -67,8 +67,8 @@ void SelfTest_Init() {
 }
 
 static bool Configure(const Cmd& c) {        // commands that need no running game
-  if (c.op == "opts") { for (int i = 0; i < OPT_COUNT; i++) g_optMode[i] = atoi(c.a.c_str()); }
-  else if (c.op == "opt") { for (int i = 0; i < OPT_COUNT; i++) if (c.a == g_optKeys[i]) g_optMode[i] = atoi(c.b.c_str()); }
+  if (c.op == "opts") { for (int i = 0; i < OPT_COUNT; i++) if (OptSupported(i)) g_optMode[i] = atoi(c.a.c_str()); }
+  else if (c.op == "opt") { for (int i = 0; i < OPT_COUNT; i++) if (c.a == g_optKeys[i] && OptSupported(i)) g_optMode[i] = atoi(c.b.c_str()); }
   else if (c.op == "profile") SelfTest_SetProfiler(atoi(c.a.c_str()));
   else if (c.op == "log") Diag::Log("SELFTEST %s", c.a.c_str());
   else if (c.op == "stutter") g_stutterMs = atoi(c.a.c_str());
@@ -108,13 +108,16 @@ static void DumpScripts(const std::string& name) {
   fclose(f);
   if (FILE* b = fopen((path + ".code").c_str(), "wb")) { fwrite(parser->stack.stack, 1, parser->stack.stacksize, b); fclose(b); }
   // machine code of Gothic2.exe
-  if (FILE* b = fopen((path + ".text").c_str(), "wb")) { fwrite((void*)0x401000, 1, 0x82E000 - 0x401000, b); fclose(b); }
+  if (FILE* b = fopen((path + ".text").c_str(), "wb")) { fwrite((void*)0x401000, 1, ENG(0x82E000, 0x7D0000) - 0x401000, b); fclose(b); }
   Diag::Log("SELFTEST scripts %s: %d symbols, %d bytes of code", name.c_str(), table.GetNum(), parser->stack.stacksize);
 }
 
 static void Quit() {
   FinishRow();
-  gameMan->exitGame = TRUE; gameMan->exitSession = TRUE;
+  gameMan->exitGame = TRUE;
+#if !ENGINE_G1
+  gameMan->exitSession = TRUE;
+#endif
 }
 
 // The first load happens from the main menu: pretend the player picked the slot in the load menu.
@@ -149,7 +152,7 @@ void SelfTest_OnFrame() {
 
 static void RunCommands() {
   // frames that the game calculates after a load without showing them do not count (+144, see WarmUp in Plugin.cpp)
-  if (g_wait > 0) { if (!ogame || !*(int*)((char*)ogame + 0x144)) g_wait--; return; }
+  if (g_wait > 0) { if (!WorldIsWarmingUp(ogame)) g_wait--; return; }
   if (g_levelFrom >= 0) {
     if (Sessions() == g_levelFrom) return;     // level change still pending
     g_levelFrom = -1;
@@ -172,13 +175,13 @@ static void RunCommands() {
   else if (c.op == "save") gameMan->Write_Savegame(atoi(c.a.c_str()));
   else if (c.op == "level") { g_levelFrom = Sessions(); ogame->TriggerChangeLevel(zSTRING(c.a.c_str()), zSTRING(c.b.c_str())); }
   else if (c.op == "die") { if (oCNpc::player) { oCNpc::player->SetAttribute(NPC_ATR_HITPOINTS, 0); oCNpc::player->DoDie(nullptr); } }
-  else if (c.op == "inventory") { if (oCNpc::player) { oCNpc::player->OpenInventory(0); oCNpc::player->CloseInventory(); } }
+  else if (c.op == "inventory") { if (oCNpc::player) { oCNpc::player->OpenInventory(ENG(0, )); oCNpc::player->CloseInventory(); } }
   else if (c.op == "beam") { if (oCNpc::player) oCNpc::player->BeamTo(zSTRING(c.a.c_str())); }
   else if (c.op == "waypoints") {
     std::string all;
     for (auto* l = ogame->GetGameWorld()->wayNet->wplist.next; l; l = l->next) { const zVEC3& p = l->data->pos; char at[64]; sprintf(at, "(%.0f,%.0f,%.0f) ", p[0], p[1], p[2]); all += l->data->name.ToChar() + std::string(at); }
     CreateDirectoryA("zFastSaveLoad", nullptr);
-    if (FILE* f = fopen("zFastSaveLoad\waypoints.txt", "wb")) { fputs(all.c_str(), f); fclose(f); }
+    if (FILE* f = fopen("zFastSaveLoad/waypoints.txt", "wb")) { fputs(all.c_str(), f); fclose(f); }
   }
   else if (c.op == "sound") {
     LARGE_INTEGER a, b, f;
@@ -198,4 +201,4 @@ static void RunCommands() {
   else Diag::Log("SELFTEST unknown command");
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

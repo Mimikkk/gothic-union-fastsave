@@ -23,15 +23,15 @@
 #include "Diag.h"
 #include "WorldCache.h"
 
-HOOKSPACE(zFastSaveLoad_World, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_World, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
 
 // the engine's own allocator: whatever we allocate here is freed by the engine and the other way round
-static void* const kNew = (void*)0x00565F50, * const kDelete = (void*)0x00565F60, * const kNewArr = (void*)0x00565F70, * const kDeleteArr = (void*)0x00565F80;
+static void* const kNew = (void*)ENG(0x00565F50, 0x0054EBA0), * const kDelete = (void*)ENG(0x00565F60, 0x0054EBB0), * const kNewArr = (void*)ENG(0x00565F70, 0x0054EBC0), * const kDeleteArr = (void*)ENG(0x00565F80, 0x0054EBD0);
 static void* ENew(unsigned n) { return ((void*(__cdecl*)(unsigned))kNew)(n); }
 static void EDelete(void* p) { ((void(__cdecl*)(void*))kDelete)(p); }
 static void* ENewArr(unsigned n) { return ((void*(__cdecl*)(unsigned))kNewArr)(n); }
@@ -45,7 +45,7 @@ static bool Active(OptId o) { return g_optOn[o] && InSession() && IsMainThread()
 // looking at all 521 slots through two virtual calls. The table counts its used slots (+24); 0 = nothing to clear.
 // =====================================================================================================
 void __fastcall ClearLightCache_h(void*, void*);
-auto Hook_ClearLightCache = HOOK(0x005D6430, &ClearLightCache_h);
+auto Hook_ClearLightCache = HOOK(ENG(0x005D6430, 0x005B0B00), &ClearLightCache_h);
 void __fastcall ClearLightCache_h(void* cache, void* edx) {
   if (Active(OPT_LightCache) && AT(int, cache, 0x24) == 0) {
     S.cacheSkipped++;
@@ -65,7 +65,7 @@ void __fastcall ClearLightCache_h(void* cache, void* edx) {
 // executable before every call it makes. After the first time this changes nothing, but it is a kernel call each time.
 // Only answered here: the page asked for last, inside the writable data of Gothic2.exe, with the same protection.
 // =====================================================================================================
-static const unsigned kDataBegin = 0x0088C000, kDataEnd = 0x00ABD000;
+static const unsigned kDataBegin = ENG(0x0088C000, 0x00828000), kDataEnd = ENG(0x00ABD000, 0x009E0000);
 static volatile unsigned g_vpPage = 0;                  // page known to be PAGE_EXECUTE_READWRITE
 
 typedef BOOL(WINAPI* ProtectFn)(void*, SIZE_T, DWORD, DWORD*);
@@ -106,11 +106,11 @@ static const int kChains = 0x61;
 struct LightHash { size_t operator()(const LightKey& k) const { unsigned h = 2166136261u; for (unsigned i = 0; i < sizeof(k) / 4; i++) { h = (h ^ ((const unsigned*)&k)[i]) * 0x9E3779B1u; h ^= h >> 15; } return h; } };
 static std::unordered_map<LightKey, std::vector<void*>, LightHash> g_lights;   // polygons, last of each chain first
 static std::unordered_map<LightKey, std::vector<void*>, LightHash> g_lightOrder;   // see NoteOrder
-static const int kTreeOfWorld = 0x1AC;
+static const int kTreeOfWorld = ENG(0x1AC, 0x198);
 static volatile bool g_lightsStale = false;
 
 void __fastcall DisposeTreeL_h(void*, void*);
-auto Hook_DisposeTreeL = HOOK(0x0052BCD0, &DisposeTreeL_h);
+auto Hook_DisposeTreeL = HOOK(ENG(0x0052BCD0, 0x00519970), &DisposeTreeL_h);
 void __fastcall DisposeTreeL_h(void* tree, void* edx) { if (TreeHasPolygons(tree)) g_lightsStale = true; Hook_DisposeTreeL(tree, edx); }
 
 static LightKey KeyOf(void* light) {
@@ -160,7 +160,7 @@ static bool LightFromMemory(void* light, LightKey& key, bool& store) {
   store = false;
   if (g_lightsStale) { g_lightsStale = false; g_lights.clear(); g_lightOrder.clear(); }
   // the first light may come before the first ground trace: read the file now. +B8 world, +1AC of the world: tree
-  if (void* world = AT(void*, light, 0xB8)) { void* tree = (char*)world + kTreeOfWorld; if (TreeHasPolygons(tree)) WorldCache_Use(tree); }
+  if (void* world = AT(void*, light, ENG(0xB8, 0xA8))) { void* tree = (char*)world + kTreeOfWorld; if (TreeHasPolygons(tree)) WorldCache_Use(tree); }
   key = KeyOf(light);
   auto it = g_lights.find(key);
   if (it != g_lights.end() && g_optMode[OPT_LightPolys] != 3) { FillSet(light, it->second); S.lightKnown++; return true; }
@@ -205,11 +205,12 @@ static void LightStore(void* light, const LightKey& key) {
   }
 }
 
+#if !ENGINE_G1
 void __fastcall LightMoved_h(void*, void*, int);
 auto Hook_LightMoved = HOOK(0x006092B0, &LightMoved_h);
 void __fastcall LightMoved_h(void* light, void* edx, int hint) {
   if (!Active(OPT_LightPolys) || (AT(unsigned char, light, 0x164) & 1) || !hint) { Hook_LightMoved(light, edx, hint); return; }
-  void* col = ((void*(__thiscall*)(void*))0x0061E650)(light);           // zCVob::GetCollisionObject, creates it like the original
+  void* col = ((void*(__thiscall*)(void*))ENG(0x0061E650, 0x005F10C0))(light);           // zCVob::GetCollisionObject, creates it like the original
   if (!(AT(unsigned char, col, 0x88) & 3)) { Hook_LightMoved(light, edx, hint); return; }
   LightKey key; bool store;
   if (LightFromMemory(light, key, store)) { ((void(__thiscall*)(void*, int))0x0061E0D0)(light, hint); return; }   // zCVob::EndMovement
@@ -221,10 +222,11 @@ auto Hook_LightAdded = HOOK(0x00609530, &LightAdded_h);
 void __fastcall LightAdded_h(void* light, void* edx, void* world) {
   if (!Active(OPT_LightPolys) || (AT(unsigned char, light, 0x164) & 1)) { Hook_LightAdded(light, edx, world); return; }
   LightKey key; bool store;
-  if (LightFromMemory(light, key, store)) { ((void(__thiscall*)(void*, void*))0x00601C80)(light, world); return; }   // zCVob::ThisVobAddedToWorld
+  if (LightFromMemory(light, key, store)) { ((void(__thiscall*)(void*, void*))ENG(0x00601C80, 0x005D66B0))(light, world); return; }   // zCVob::ThisVobAddedToWorld
   Hook_LightAdded(light, edx, world);
   if (store) LightStore(light, key);
 }
+#endif
 
 // =====================================================================================================
 // FastWaypointLoad - zCWayNet::Unarchive (0x007B2200)
@@ -257,11 +259,38 @@ static void WaypointFingerprint(void* net) {            // order of the waypoint
   S.wayCount = count; S.wayHash = h;
 }
 
+#if ENGINE_G1
+// Gothic I sorts the waypoints by name (zCWayNet::SortWpList, which first gives both the names of their objects). While the list is
+// loaded all of them go to the front, and afterwards they are sorted once by the same function, equal names in the order they came.
+static int __cdecl WpToFront(void*, void*) { return -1; }
+static const DWORD kSortWpList = 0x00705A20;
+static void SortWaypoints(void* net) {
+  std::vector<char*> nodes;
+  for (char* n = AT(char*, net, 0x30); n; n = AT(char*, n, 8)) nodes.push_back(n);
+  std::reverse(nodes.begin(), nodes.end());
+  typedef int(__cdecl* CompareFn)(void*, void*);
+  std::stable_sort(nodes.begin(), nodes.end(), [](char* a, char* b) { return ((CompareFn)kSortWpList)(AT(void*, a, 4), AT(void*, b, 4)) < 0; });
+  char** link = &AT(char*, net, 0x30);
+  for (char* n : nodes) { *link = n; link = &AT(char*, n, 8); }
+  *link = nullptr;
+}
+#endif
 void __fastcall WayLoad_h(void*, void*, void*);
-auto Hook_WayLoad = HOOK(0x007B2200, &WayLoad_h);
+auto Hook_WayLoad = HOOK(ENG(0x007B2200, 0x00708530), &WayLoad_h);
 void __fastcall WayLoad_h(void* net, void* edx, void* arc) {
   DWORD& cmp = AT(DWORD, net, 0x28);
   DWORD before = cmp;
+#if ENGINE_G1
+  if (Active(OPT_WayLoad) && !AT(void*, net, 0x30) && before == kSortWpList) {
+    cmp = (DWORD)&WpToFront;
+    Hook_WayLoad(net, edx, arc);
+    cmp = before;
+    SortWaypoints(net);
+    S.wayFast++;
+    WaypointFingerprint(net);
+    return;
+  }
+#endif
   if (!Active(OPT_WayLoad) || AT(void*, net, 0x30) || !AlwaysOne(before)) {
     Hook_WayLoad(net, edx, arc);
     if (InSession() && IsMainThread()) WaypointFingerprint(net);
@@ -295,6 +324,7 @@ void __fastcall WayLoad_h(void* net, void* edx, void* arc) {
 // The original computes in x87 registers and stores floats after each operation (or compares only), which gives the same
 // bits as float arithmetic.
 // =====================================================================================================
+#if !ENGINE_G1
 struct TreeBuild {
   void** polys; int limit;
   std::vector<float> c;                                 // x, y, z of every centre
@@ -375,7 +405,7 @@ static void TreeRoot(char* node, void* polyArray, int limit) {
   const float* box = (const float*)(node + 0x20);
   for (int i = 0; i < n; i++) {
     float* c = &b.c[i * 3];
-    ((void*(__thiscall*)(void*, float*))0x005BA2F0)(b.polys[i], c);      // zCPolygon::GetCenter
+    ((void*(__thiscall*)(void*, float*))ENG(0x005BA2F0, 0x00598870))(b.polys[i], c);      // zCPolygon::GetCenter
     if (c[0] >= box[0] && c[0] <= box[3] && c[1] >= box[1] && c[1] <= box[4] && c[2] >= box[2] && c[2] <= box[5]) b.idx.push_back(i);
   }
   TreeNode(node, b, 0, (int)b.idx.size());
@@ -407,6 +437,7 @@ void __fastcall TreeBuild_h(void* node, void* edx, void* polys, int limit) {
   S.treeFast++;
 }
 
+#endif
 // =====================================================================================================
 // FastFileExists - VDFS32G!vdf_fexists
 // The first load asks for 16,000 head textures (HUM_HEAD_V*_C*) and half of them do not exist. For a missing file the
@@ -483,4 +514,4 @@ void WorldOpts_WriteStats(FILE* f) {
           S.wayCount, S.wayHash, S.wayFast, S.treeFast, S.treeBad, S.heapServed, S.heapMB, S.heapChecked, S.heapBad, S.existFast, S.existMiss, S.existBad);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

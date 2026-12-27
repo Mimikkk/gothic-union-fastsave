@@ -23,13 +23,14 @@
 #include <Union/Hook.h>
 #include "DevOverride.h"
 #include <ZenGin/zGothicAPI.h>
+#include "Engine.h"
 #include "Diag.h"
 
 #pragma comment(lib, "psapi.lib")
 #pragma comment(lib, "version.lib")
 #pragma comment(lib, "advapi32.lib")
 
-HOOKSPACE(zFastSaveLoad_Diag, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Diag, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
 namespace Diag {
 
@@ -427,7 +428,7 @@ static LONG WINAPI TopFilter(EXCEPTION_POINTERS* ep) {
 #define DHOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 
 long __stdcall EngineFilter_h(EXCEPTION_POINTERS*);
-auto Hook_EngineFilter = DHOOK(0x004C88C0, &EngineFilter_h);
+auto Hook_EngineFilter = DHOOK(ENG(0x004C88C0, 0x004BF560), &EngineFilter_h);
 long __stdcall EngineFilter_h(EXCEPTION_POINTERS* ep) {
   if (ep) ReportCrash("the engine's filter", ep->ExceptionRecord, ep->ContextRecord);
   return Hook_EngineFilter(ep);
@@ -435,10 +436,10 @@ long __stdcall EngineFilter_h(EXCEPTION_POINTERS* ep) {
 
 // zCExceptionHandler::WalkReleaseCallbacks: called from WinMain's __except filter (crash) and from libExit (normal exit).
 void __cdecl WalkRelease_h();
-auto Hook_WalkRelease = DHOOK(0x004C9120, &WalkRelease_h);
+auto Hook_WalkRelease = DHOOK(ENG(0x004C9120, 0x004BFE00), &WalkRelease_h);
 void __cdecl WalkRelease_h() {
   uintptr_t caller = (uintptr_t)_ReturnAddress();
-  if (caller >= 0x00502EA9 && caller < 0x00502EB4) {
+  if (caller >= ENG(0x00502EA9, 0x004F3F39) && caller < ENG(0x00502EB4, 0x004F3F44)) {
     if (t_last.valid) ReportCrash("WinMain's exception filter", &t_last.rec, &t_last.ctx);
   }
   Hook_WalkRelease();
@@ -447,7 +448,7 @@ void __cdecl WalkRelease_h() {
 // CGameManager::Done: the game loop has ended on purpose. It usually ends in _exit and never returns, so the exit
 // counts as clean from here on. A crash during shutdown still writes its report.
 void __fastcall GmDone_h(void*, void*);
-auto Hook_GmDone = DHOOK(0x004254E0, &GmDone_h);
+auto Hook_GmDone = DHOOK(ENG(0x004254E0, 0x00424850), &GmDone_h);
 void __fastcall GmDone_h(void* self, void* edx) {
   if (g_beforeExit) g_beforeExit();
   SetPhase("shutting down");

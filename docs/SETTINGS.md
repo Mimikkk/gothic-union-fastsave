@@ -59,3 +59,18 @@
 | `LowMemoryWarningMB` | 250 | Shows a message when less address space than this is free, or no block of 50 MB: the game would soon crash while saving or loading. 0 = off |
 | `FixSkyCrash` | 1 | Resets the engine's table of clipped vertices before it overflows (crashes in `zCPolygon::ClipToFrustum` / `ClipToPlane`) |
 | `Profiler` | 0 | 1 = sampling profiler, view the dumps with `tools\flame.py` |
+
+## Gothic I
+
+The same options and defaults, with these differences:
+
+| Key | Default | |
+|---|---|---|
+| `FastAniInit` (V) | 1 | Only here: the 600 names of animations for every NPC are put together once for each kind of model |
+| `FastWorldLists` (V) | 1 | Only here: new objects find their place in the lists of the world at once, instead of walking them twice |
+| `FastWaypoints` | 1 | Waypoints by name |
+| `FastWaypointLoad` | 1 | 2,784 waypoints are sorted by name once, instead of searching the place of each one |
+| `FastFileWrite` | 1 | Saving: 1.5 million small writes |
+| `FastLightPolys`, `FastRayTree`, `FastFirstPicture`, `FastScriptHooks`, `FastLogSave`, `FastNpcDelete` | - | Not there: Gothic I does not do this work |
+
+The game runs in exclusive full screen by default. No other window can be seen there, so the normal loading screen is used, for a quarter of a second. In a window, the sign in the corner takes its place.

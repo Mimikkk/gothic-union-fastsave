@@ -21,6 +21,11 @@
 | `play_off.txt`, `play_on.txt`, `ab_new_load.txt`, `ab_loadcopy.txt` | Timings with options off and on |
 | `bench.txt` | Menu load, F12, level changes and a save, to compare two versions |
 | `rank.txt` | Profiles for `tools\rank.py`, which ranks where the time of a load goes |
+| `verify_g1.txt`, `bench_g1.txt`, `marathon_g1.txt` | Gothic I: every option against the original, timings, 170 loads, saves and level changes in a row |
+| `same_g1.txt` | Gothic I: saves of the same moment with the options off and on; compare with `toolsengine same` |
+| `signs.txt` | The signs for loading and saving |
 | `level_verify.txt`, `cache_verify.txt`, `heap17.txt` | World lists, the world cache file and the own heap against the original |
 | `memory_off.txt` | Memory over several level changes with options off |
 | `crash_main.txt`, `crash_thread.txt` | Crash reports (run with `-ExpectCrash`). The game's crash window overwrites the clipboard |
+
+`toolsngine` (Rust, `cargo run --release`) looks into the two engines: the counterpart of an address or a field, machine code, profiles, and whether two saves of Gothic I have the same content.

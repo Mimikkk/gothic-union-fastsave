@@ -26,7 +26,7 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Opt, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Opt, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
 #include "Text.h"
 #include "WorldCache.h"
@@ -34,7 +34,7 @@ HOOKSPACE(zFastSaveLoad_Opt, GetGameVersion() == Engine_G2A && ZFSL_Active());
 #include <emmintrin.h>
 #include <algorithm>
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
@@ -64,10 +64,10 @@ static void WpBuild(void* net) {
 }
 
 typedef void* (__thiscall* StrAssignFn)(void* self, const void* src, unsigned pos, unsigned n);
-static const StrAssignFn StrAssign = (StrAssignFn)0x00402DC0;
+static const StrAssignFn StrAssign = (StrAssignFn)ENG(0x00402DC0, 0x00402E10);
 
 void* __fastcall GetWaypoint_h(void* net, const void* name);
-auto Hook_GetWaypoint = HOOK(0x007B0330, &GetWaypoint_h);
+auto Hook_GetWaypoint = HOOK(ENG(0x007B0330, 0x00706730), &GetWaypoint_h);
 void* __fastcall GetWaypoint_h(void* net, const void* name) {
   if (!g_optOn[OPT_Waypoints] || !IsMainThread()) return Hook_GetWaypoint(net, name);
   if (g_wp.net != net || g_wp.head != AT(void*, net, 0x30) || ++g_wp.calls > 8192) WpBuild(net);
@@ -125,7 +125,7 @@ static void NearBuild(void* net) {
 }
 
 void* __fastcall Nearest_h(void*, const float*);
-auto Hook_Nearest = HOOK(0x007AD660, &Nearest_h);
+auto Hook_Nearest = HOOK(ENG(0x007AD660, 0x00703A50), &Nearest_h);
 void* __fastcall Nearest_h(void* net, const float* pos) {
   // while a world is loaded, waypoints are still moved to the ground
   if (!g_optOn[OPT_NearWaypoint] || !IsMainThread() || InSession() || !AT(void*, net, 0x30)) return Hook_Nearest(net, pos);
@@ -170,25 +170,25 @@ void* __fastcall Nearest_h(void* net, const float* pos) {
 
 // anything that may change the waypoint list drops the snapshot
 void* __fastcall WnIns1_h(void*, void*, float, float, float);       // returns the new zCWaypoint*
-auto Hook_WnIns1 = HOOK(0x007ACFF0, &WnIns1_h);
+auto Hook_WnIns1 = HOOK(ENG(0x007ACFF0, 0x007033E0), &WnIns1_h);
 void* __fastcall WnIns1_h(void* s, void* e, float x, float y, float z) { WpInvalidate(); void* r = Hook_WnIns1(s, e, x, y, z); WpInvalidate(); return r; }
 void __fastcall WnIns2_h(void*, void*, void*);
-auto Hook_WnIns2 = HOOK(0x007AD100, &WnIns2_h);
+auto Hook_WnIns2 = HOOK(ENG(0x007AD100, 0x007034F0), &WnIns2_h);
 void __fastcall WnIns2_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnIns2(s, e, a); WpInvalidate(); }
 void __fastcall WnIns3_h(void*, void*, void*, void*, void*);
-auto Hook_WnIns3 = HOOK(0x007AD130, &WnIns3_h);
+auto Hook_WnIns3 = HOOK(ENG(0x007AD130, 0x00703520), &WnIns3_h);
 void __fastcall WnIns3_h(void* s, void* e, void* a, void* b, void* c) { WpInvalidate(); Hook_WnIns3(s, e, a, b, c); WpInvalidate(); }
 void __fastcall WnDel_h(void*, void*, void*);
-auto Hook_WnDel = HOOK(0x007AD2B0, &WnDel_h);
+auto Hook_WnDel = HOOK(ENG(0x007AD2B0, 0x007036A0), &WnDel_h);
 void __fastcall WnDel_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnDel(s, e, a); WpInvalidate(); }
 void __fastcall WnUnarc_h(void*, void*, void*);
-auto Hook_WnUnarc = HOOK(0x007B2200, &WnUnarc_h);
+auto Hook_WnUnarc = HOOK(ENG(0x007B2200, 0x00708530), &WnUnarc_h);
 void __fastcall WnUnarc_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnUnarc(s, e, a); WpInvalidate(); }
 void __fastcall WnUnarcOld_h(void*, void*, void*);
-auto Hook_WnUnarcOld = HOOK(0x007B16F0, &WnUnarcOld_h);
+auto Hook_WnUnarcOld = HOOK(ENG(0x007B16F0, 0x00707A30), &WnUnarcOld_h);
 void __fastcall WnUnarcOld_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnUnarcOld(s, e, a); WpInvalidate(); }
 void __fastcall WnDtor_h(void*, void*);
-auto Hook_WnDtor = HOOK(0x007ACDB0, &WnDtor_h);
+auto Hook_WnDtor = HOOK(ENG(0x007ACDB0, 0x007031A0), &WnDtor_h);
 void __fastcall WnDtor_h(void* s, void* e) { WpInvalidate(); Hook_WnDtor(s, e); }
 
 // =====================================================================================================
@@ -225,11 +225,11 @@ static RBuf* RB(void* f, bool create) {
 }
 
 long __fastcall VRead_h(void*, void*, void*, long);
-auto Hook_VRead = HOOK(0x0044ABF0, &VRead_h);
+auto Hook_VRead = HOOK(ENG(0x0044ABF0, 0x004468C0), &VRead_h);
 int __fastcall VSeek_h(void*, void*, long);
-auto Hook_VSeek = HOOK(0x00449490, &VSeek_h);
+auto Hook_VSeek = HOOK(ENG(0x00449490, 0x00445400), &VSeek_h);
 long __fastcall VPos_h(void*, void*);
-auto Hook_VPos = HOOK(0x00449A50, &VPos_h);
+auto Hook_VPos = HOOK(ENG(0x00449A50, 0x00445720), &VPos_h);
 
 static void RDrop(RBuf* b) { b->active = false; b->len = b->off = 0; b->lastFillShort = false; b->seqSmall = 0; b->fillSize = kRFirst; }
 static void RSync(void* f) {
@@ -246,7 +246,7 @@ static void RRelease(void* f) {
 }
 
 long __fastcall VRead_h(void* f, void* edx, void* dst, long n) {
-  bool vdfMode = *(volatile bool*)0x008C34C4 && AT(long, f, 0x29FC) >= 0;   // s_vdfsInitialized && handle
+  bool vdfMode = *(volatile bool*)ENG(0x008C34C4, 0x0085F2CC) && AT(long, f, 0x29FC) >= 0;   // s_vdfsInitialized && handle
   if (!vdfMode || n <= 0 || n > kRSmall || !g_optOn[OPT_FileRead]) {
     RSync(f);
     return Hook_VRead(f, edx, dst, n);
@@ -305,20 +305,33 @@ long __fastcall VPos_h(void* f, void* edx) {
   if (b && b->active) return b->base + b->off;
   return Hook_VPos(f, edx);
 }
+
+bool ReadAhead(void* file, const char** bytes, unsigned* count) {
+  RBuf* b = file ? RB(file, false) : nullptr;
+  if (!b || !b->active || b->off >= b->len) return false;
+  *bytes = b->data.data() + b->off;
+  *count = (unsigned)(b->len - b->off);
+  return true;
+}
+void ReadAhead_Skip(void* file, unsigned count) {
+  RB(file, false)->off += count;
+  // as after a normal read
+  AT(long, file, 0x2A00) = 4; AT(bool, file, 0x2A04) = false;
+}
 int __fastcall VReadStr_h(void*, void*, void*);
-auto Hook_VReadStr = HOOK(0x0044AA80, &VReadStr_h);
+auto Hook_VReadStr = HOOK(ENG(0x0044AA80, 0x00446750), &VReadStr_h);
 int __fastcall VReadStr_h(void* f, void* e, void* s) { RSync(f); return Hook_VReadStr(f, e, s); }
 int __fastcall VReadChars_h(void*, void*, char*);
-auto Hook_VReadChars = HOOK(0x0044A8D0, &VReadChars_h);
+auto Hook_VReadChars = HOOK(ENG(0x0044A8D0, 0x004465A0), &VReadChars_h);
 int __fastcall VReadChars_h(void* f, void* e, char* s) { RSync(f); return Hook_VReadChars(f, e, s); }
 int __fastcall VReset_h(void*, void*);
-auto Hook_VReset = HOOK(0x00449400, &VReset_h);
+auto Hook_VReset = HOOK(ENG(0x00449400, 0x00445370), &VReset_h);
 int __fastcall VReset_h(void* f, void* e) { if (RBuf* b = RB(f, false)) RDrop(b); return Hook_VReset(f, e); }
 int __fastcall VOpen1_h(void*, void*, const zSTRING&, bool);
-auto Hook_VOpen1 = HOOK(0x00448D30, &VOpen1_h);
+auto Hook_VOpen1 = HOOK(ENG(0x00448D30, 0x00444CA0), &VOpen1_h);
 int __fastcall VOpen1_h(void* f, void* e, const zSTRING& p, bool w) { RRelease(f); return Hook_VOpen1(f, e, p, w); }
 int __fastcall VOpen2_h(void*, void*, bool);
-auto Hook_VOpen2 = HOOK(0x00449120, &VOpen2_h);
+auto Hook_VOpen2 = HOOK(ENG(0x00449120, 0x00445090), &VOpen2_h);
 int __fastcall VOpen2_h(void* f, void* e, bool w) { LoadCopy_JoinFor(f); RRelease(f); return Hook_VOpen2(f, e, w); }
 
 // zCArchiverGeneric::RestoreStringEOL (0x00525300, __fastcall: ecx = archiver, edx = zSTRING&)
@@ -328,7 +341,7 @@ int __fastcall VOpen2_h(void* f, void* e, bool w) { LoadCopy_JoinFor(f); RReleas
 // following LF stays in the stream), tabs are dropped, the text is appended in 5000-byte pieces via
 // strlen (so a NUL cuts the rest of its piece).
 void __fastcall RestoreStringEOL_h(void*, zSTRING*);
-auto Hook_RestoreStringEOL = HOOK(0x00525300, &RestoreStringEOL_h);
+auto Hook_RestoreStringEOL = HOOK(ENG(0x00525300, 0x00514750), &RestoreStringEOL_h);
 
 static void FastLine(void* file, std::string& acc) {
   typedef long(__thiscall* ReadFn)(void*, void*, long);
@@ -415,9 +428,9 @@ static std::unordered_map<void*, WBuf> g_wb;
 static const size_t kWBuf = 64 * 1024, kWSmall = 4096;
 
 long __fastcall FWrite_h(void*, void*, const void*, long);
-auto Hook_FWrite = HOOK(0x00444430, &FWrite_h);
+auto Hook_FWrite = HOOK(ENG(0x00444430, 0x00440510), &FWrite_h);
 long __fastcall FPos_h(void*, void*);
-auto Hook_FPos = HOOK(0x004442A0, &FPos_h);
+auto Hook_FPos = HOOK(ENG(0x004442A0, 0x00440380), &FPos_h);
 
 static long g_wbCount = 0;   // number of files with buffered data (main thread only)
 static bool WFlush(void* f) {
@@ -474,25 +487,25 @@ long __fastcall FPos_h(void* f, void* edx) {
   R __fastcall NAME##_h(void*, void*, T1, T2); auto Hook_##NAME = HOOK(addr, &NAME##_h); \
   R __fastcall NAME##_h(void* f, void* e, T1 a, T2 b) { WFlush(f); return Hook_##NAME(f, e, a, b); }
 
-FLUSH_HOOK0(0x00443FC0, FFlushBuffer, long)
-FLUSH_HOOK0(0x00444010, FClose, int)
-FLUSH_HOOK0(0x00444260, FReset, int)
-FLUSH_HOOK0(0x00444270, FAppend, void)
-FLUSH_HOOK0(0x00444290, FEof, bool)
-FLUSH_HOOK0(0x004438A0, FSize, long)
-FLUSH_HOOK1(0x004442B0, FSeek, int, long)
-FLUSH_HOOK1(0x004442D0, FWriteCStr, int, const char*)
-FLUSH_HOOK1(0x00444410, FWriteZStr, int, const void*)
-FLUSH_HOOK1(0x00444650, FReadChar, int, char*)
-FLUSH_HOOK1(0x00444670, FReadCStr, int, char*)
-FLUSH_HOOK1(0x004446B0, FReadZStr, int, void*)
-FLUSH_HOOK2(0x004448A0, FReadRaw, long, void*, long)
-FLUSH_HOOK1(0x00443730, FGetStats, int, void*)
+FLUSH_HOOK0(ENG(0x00443FC0, 0x004400B0), FFlushBuffer, long)
+FLUSH_HOOK0(ENG(0x00444010, 0x00440100), FClose, int)
+FLUSH_HOOK0(ENG(0x00444260, 0x00440340), FReset, int)
+FLUSH_HOOK0(ENG(0x00444270, 0x00440350), FAppend, void)
+FLUSH_HOOK0(ENG(0x00444290, 0x00440370), FEof, bool)
+FLUSH_HOOK0(ENG(0x004438A0, 0x0043F990), FSize, long)
+FLUSH_HOOK1(ENG(0x004442B0, 0x00440390), FSeek, int, long)
+FLUSH_HOOK1(ENG(0x004442D0, 0x004403B0), FWriteCStr, int, const char*)
+FLUSH_HOOK1(ENG(0x00444410, 0x004404F0), FWriteZStr, int, const void*)
+FLUSH_HOOK1(ENG(0x00444650, 0x00440730), FReadChar, int, char*)
+FLUSH_HOOK1(ENG(0x00444670, 0x00440750), FReadCStr, int, char*)
+FLUSH_HOOK1(ENG(0x004446B0, 0x00440790), FReadZStr, int, void*)
+FLUSH_HOOK2(ENG(0x004448A0, 0x00440980), FReadRaw, long, void*, long)
+FLUSH_HOOK1(ENG(0x00443730, 0x0043F820), FGetStats, int, void*)
 int __fastcall VClose_h(void*, void*);
-auto Hook_VClose = HOOK(0x004493A0, &VClose_h);
+auto Hook_VClose = HOOK(ENG(0x004493A0, 0x00445310), &VClose_h);
 int __fastcall VClose_h(void* f, void* e) { WFlush(f); if (IsMainThread()) g_wb.erase(f); RRelease(f); return Hook_VClose(f, e); }
 long __fastcall VSize_h(void*, void*);
-auto Hook_VSize = HOOK(0x00449410, &VSize_h);
+auto Hook_VSize = HOOK(ENG(0x00449410, 0x00445380), &VSize_h);
 long __fastcall VSize_h(void* f, void* e) { WFlush(f); return Hook_VSize(f, e); }
 
 // =====================================================================================================
@@ -534,7 +547,7 @@ static void ShadowAdd(void* map, void* node, unsigned bucket) {
 }
 
 void* __fastcall SmGetElement_h(void*, void*, const char*, unsigned*, unsigned);
-auto Hook_SmGetElement = HOOK(0x00521A20, &SmGetElement_h);
+auto Hook_SmGetElement = HOOK(ENG(0x00521A20, 0x00511690), &SmGetElement_h);
 void* __fastcall SmGetElement_h(void* map, void* edx, const char* key, unsigned* bucket, unsigned value) {
   if (value != 0xFFFFFFFFu || !key || !g_optOn[OPT_StringMap] || !IsMainThread()) return Hook_SmGetElement(map, edx, key, bucket, value);
   unsigned size = AT(unsigned, map, 8);
@@ -552,7 +565,7 @@ void* __fastcall SmGetElement_h(void* map, void* edx, const char* key, unsigned*
 }
 
 unsigned __fastcall SmLookup_h(void*, void*, const char*, unsigned**, unsigned);
-auto Hook_SmLookup = HOOK(0x00521800, &SmLookup_h);
+auto Hook_SmLookup = HOOK(ENG(0x00521800, 0x00511460), &SmLookup_h);
 unsigned __fastcall SmLookup_h(void* map, void* edx, const char* key, unsigned** data, unsigned value) {
   if (value != 0xFFFFFFFFu || !key || !g_optOn[OPT_StringMap] || !IsMainThread()) return Hook_SmLookup(map, edx, key, data, value);
   if (!AT(void*, map, 4)) return 0xFFFFFFFFu;
@@ -570,7 +583,7 @@ unsigned __fastcall SmLookup_h(void* map, void* edx, const char* key, unsigned**
 }
 
 unsigned __fastcall SmSetAt_h(void*, void*, const char*, unsigned*);
-auto Hook_SmSetAt = HOOK(0x00521400, &SmSetAt_h);
+auto Hook_SmSetAt = HOOK(ENG(0x00521400, 0x00510FE0), &SmSetAt_h);
 unsigned __fastcall SmSetAt_h(void* map, void* edx, const char* key, unsigned* data) {
   unsigned before = AT(unsigned, map, 0x0C);
   unsigned r = Hook_SmSetAt(map, edx, key, data);
@@ -584,7 +597,7 @@ unsigned __fastcall SmSetAt_h(void* map, void* edx, const char* key, unsigned* d
 }
 
 unsigned __fastcall SmSetAtForce_h(void*, void*, const char*, unsigned*, unsigned, unsigned);
-auto Hook_SmSetAtForce = HOOK(0x005215B0, &SmSetAtForce_h);
+auto Hook_SmSetAtForce = HOOK(ENG(0x005215B0, 0x005111D0), &SmSetAtForce_h);
 unsigned __fastcall SmSetAtForce_h(void* map, void* edx, const char* key, unsigned* data, unsigned bucket, unsigned value) {
   unsigned before = AT(unsigned, map, 0x0C);
   unsigned r = Hook_SmSetAtForce(map, edx, key, data, bucket, value);
@@ -596,13 +609,13 @@ unsigned __fastcall SmSetAtForce_h(void* map, void* edx, const char* key, unsign
 }
 
 void __fastcall SmRemoveAll_h(void*, void*, bool);
-auto Hook_SmRemoveAll = HOOK(0x00521700, &SmRemoveAll_h);
+auto Hook_SmRemoveAll = HOOK(ENG(0x00521700, 0x00511360), &SmRemoveAll_h);
 void __fastcall SmRemoveAll_h(void* map, void* edx, bool b) { bool m = IsMainThread(); if (m) g_sm.erase(map); Hook_SmRemoveAll(map, edx, b); if (m) g_sm.erase(map); }
 
 // zCArchiverBinSafe::Close frees its string map: drop the shadow so a new map at the same address
 // can never be confused with it.
 void __fastcall BsClose_h(void*, void*);
-auto Hook_BsClose = HOOK(0x0051C440, &BsClose_h);
+auto Hook_BsClose = HOOK(ENG(0x0051C440, 0x0050C320), &BsClose_h);
 void __fastcall BsClose_h(void* arc, void* edx) {
   void* map = AT(void*, arc, 0x98);
   Hook_BsClose(arc, edx);
@@ -620,8 +633,8 @@ void __fastcall BsClose_h(void* arc, void* edx) {
 // list then holds the infos in reverse creation order; reversing it and stable-sorting it by nr gives
 // exactly the order the original builds (nr ascending, ties in creation order).
 // =====================================================================================================
-static const DWORD kCompareInfos = 0x007026F0;
-static DWORD* const kCtorCompareImm = (DWORD*)0x00702435;   // "mov [ebp+4], offset CompareInfos" in the constructor
+static const DWORD kCompareInfos = ENG(0x007026F0, 0x006647E0);
+static DWORD* const kCtorCompareImm = (DWORD*)ENG(0x00702435, 0x0066455C);   // "mov [ebp+4], offset CompareInfos" in the constructor
 
 static int __cdecl CompareAlwaysLess(void*, void*) { return -1; }
 
@@ -658,7 +671,7 @@ static void InfoFingerprint(void* man) {
 }
 
 void* __fastcall InfoCtor_h(void*, void*, void*);
-auto Hook_InfoCtor = HOOK(0x007023F0, &InfoCtor_h);
+auto Hook_InfoCtor = HOOK(ENG(0x007023F0, 0x00664520), &InfoCtor_h);
 void* __fastcall InfoCtor_h(void* man, void* edx, void* parser) {
   if (!g_optOn[OPT_InfoSort] || !IsMainThread() || *kCtorCompareImm != kCompareInfos || !PokeCode(kCtorCompareImm, (DWORD)&CompareAlwaysLess)) {
     void* r = Hook_InfoCtor(man, edx, parser);
@@ -675,7 +688,7 @@ void* __fastcall InfoCtor_h(void* man, void* edx, void* parser) {
 }
 
 void __fastcall InfoUnarchive_h(void*, void*, void*);
-auto Hook_InfoUnarchive = HOOK(0x00703240, &InfoUnarchive_h);
+auto Hook_InfoUnarchive = HOOK(ENG(0x00703240, 0x00665330), &InfoUnarchive_h);
 void __fastcall InfoUnarchive_h(void* man, void* edx, void* arc) {
   // only a savegame archive replaces the list; for any other archive the original returns without touching it
   typedef int(__thiscall* InSaveGameFn)(void*);
@@ -701,7 +714,7 @@ void __fastcall InfoUnarchive_h(void* man, void* edx, void* arc) {
 // Here the address of the pointer to each cache is remembered, so it is unlinked directly. The original destructor
 // still does everything else, it just sees a list that is already finished.
 // =====================================================================================================
-static void** const kRayAnchor = (void**)0x00982E78;
+static void** const kRayAnchor = (void**)ENG(0x00982E78, 0x008C5E40);
 static std::unordered_map<void*, void**> g_rcSlot;      // ray cache -> the pointer that points to it
 static volatile bool g_rcStale = true;                  // a cache was destroyed without us
 
@@ -714,7 +727,7 @@ static void RcIndex() {                                 // new caches are in fro
 }
 
 void __fastcall RayCacheDtor_h(void*, void*);
-auto Hook_RayCacheDtor = HOOK(0x005D3170, &RayCacheDtor_h);
+auto Hook_RayCacheDtor = HOOK(ENG(0x005D3170, 0x005ADF70), &RayCacheDtor_h);
 void __fastcall RayCacheDtor_h(void* self, void* edx) {
   if (!g_optOn[OPT_RayCache] || !InSession() || !IsMainThread()) { g_rcStale = true; Hook_RayCacheDtor(self, edx); return; }
   if (g_rcStale) { g_rcSlot.clear(); g_rcStale = false; }
@@ -746,7 +759,7 @@ void __fastcall RayCacheDtor_h(void* self, void* edx) {
 static const int kTrVobIgnore = 1 << 1, kTrIgnoreTransp = 1 << 8;
 
 void __fastcall DisposeTree_h(void*, void*);
-auto Hook_DisposeTree = HOOK(0x0052BCD0, &DisposeTree_h);
+auto Hook_DisposeTree = HOOK(ENG(0x0052BCD0, 0x00519970), &DisposeTree_h);
 void __fastcall DisposeTree_h(void* tree, void* edx) {
   // the remembered polygons are about to be freed
   if (TreeHasPolygons(tree)) WorldCache_Drop(tree);
@@ -754,9 +767,9 @@ void __fastcall DisposeTree_h(void* tree, void* edx) {
 }
 
 int __fastcall TreeTrace_h(void*, void*, const float*, const float*, int, float*, void**, void*);
-auto Hook_TreeTrace = HOOK(0x00532550, &TreeTrace_h);
+auto Hook_TreeTrace = HOOK(ENG(0x00532550, 0x0051F850), &TreeTrace_h);
 int __fastcall TreeTrace_h(void* tree, void* edx, const float* from, const float* to, int flags, float* at, void** poly, void* vobs) {
-  if (!InSession() || !g_optOn[OPT_GroundTrace] || !(flags & kTrVobIgnore) || (flags & kTrIgnoreTransp) || *(void**)0x008D7EBC || !IsMainThread() || !TreeHasPolygons(tree) || !WorldCache_Use(tree))
+  if (!InSession() || !g_optOn[OPT_GroundTrace] || !(flags & kTrVobIgnore) || (flags & kTrIgnoreTransp) || *(void**)ENG(0x008D7EBC, 0x008730A0) || !IsMainThread() || !TreeHasPolygons(tree) || !WorldCache_Use(tree))
     return Hook_TreeTrace(tree, edx, from, to, flags, at, poly, vobs);
   TraceSlot k; memcpy(k.p, from, 12); memcpy(k.p + 3, to, 12); k.flags = flags;
   bool known;
@@ -793,10 +806,10 @@ int __fastcall TreeTrace_h(void* tree, void* edx, const float* from, const float
 // 3 references is in no list.
 // =====================================================================================================
 static int g_invDepth = 0;
-static void* const kItemClass = (void*)0x00AB1168;      // oCItem::classDef
+static void* const kItemClass = (void*)ENG(0x00AB1168, 0x008DAA80);      // oCItem::classDef
 
 void __fastcall InvUnarchive_h(void*, void*, void*);
-auto Hook_InvUnarchive = HOOK(0x0070D550, &InvUnarchive_h);
+auto Hook_InvUnarchive = HOOK(ENG(0x0070D550, 0x0066DB10), &InvUnarchive_h);
 void __fastcall InvUnarchive_h(void* inv, void* edx, void* arc) {
   bool m = IsMainThread();
   if (m) g_invDepth++;
@@ -805,13 +818,13 @@ void __fastcall InvUnarchive_h(void* inv, void* edx, void* arc) {
 }
 
 static bool InWorldLists(void* world, void* vob) {
-  for (unsigned off : { 0x6280u, 0x6288u })             // voblist, voblist_items
+  for (unsigned off : { ENG(0x6280u, 0x6268u), ENG(0x6288u, 0x6270u) })             // voblist, voblist_items
     for (char* n = AT(char*, AT(char*, world, off), 8); n; n = AT(char*, n, 8)) if (AT(void*, n, 4) == vob) return true;
   return false;
 }
 
 void __fastcall RemoveFromLists_h(void*, void*);
-auto Hook_RemoveFromLists = HOOK(0x00780990, &RemoveFromLists_h);
+auto Hook_RemoveFromLists = HOOK(ENG(0x00780990, 0x006D7750), &RemoveFromLists_h);
 
 // =====================================================================================================
 // FastListRemove - also oCWorld::RemoveFromLists, for items that are in no list
@@ -829,7 +842,7 @@ void ListNotes_Add(void* world, void* vob) { if (g_inListsWorld == world) g_inLi
 static bool InNoList(void* world, void* vob) {
   if (g_inListsWorld != world) {
     g_inLists.clear();
-    for (unsigned off : { 0x6280u, 0x6288u })
+    for (unsigned off : { ENG(0x6280u, 0x6268u), ENG(0x6288u, 0x6270u) })
       for (char* n = AT(char*, AT(char*, world, off), 8); n; n = AT(char*, n, 8)) g_inLists.insert(AT(void*, n, 4));
     g_inListsWorld = world;
   }
@@ -840,7 +853,7 @@ void __fastcall RemoveFromLists_h(void* world, void* vob) {
   if (g_invDepth && vob && g_optOn[OPT_InvLoad] && IsMainThread()) {
     typedef void*(__thiscall* ClassFn)(void*);
     int refs = AT(int, vob, 4);
-    if (refs >= 2 && refs <= 3 && !AT(void*, vob, 0xB8) && ((ClassFn)(*(void***)vob)[0])(vob) == kItemClass) {
+    if (refs >= 2 && refs <= 3 && !AT(void*, vob, ENG(0xB8, 0xA8)) && ((ClassFn)(*(void***)vob)[0])(vob) == kItemClass) {
       if (g_optMode[OPT_InvLoad] != 3 || !InWorldLists(world, vob)) { S.invFast++; return; }
       if (S.invBad++ < 20) Diag::Log("!!! FastInventoryLoad: item %p with %d references is in a world list", vob, refs);
     }
@@ -859,12 +872,13 @@ void __fastcall RemoveFromLists_h(void* world, void* vob) {
 }
 
 // =====================================================================================================
-void Opt_SessionBegin() { S = Stats{}; ItemScripts_Forget(); ListNotes_Clear(); WorldOpts_SessionBegin(); LoopOpts_SessionBegin(); NpcOpts_SessionBegin(); SaveOpts_SessionBegin(); LoadCopy_SessionBegin(); Heap_SessionBegin(); ScriptHooks_On(); }
+void Opt_SessionBegin() { S = Stats{}; ItemScripts_Forget(); ListNotes_Clear(); WorldOpts_SessionBegin(); LoopOpts_SessionBegin(); NpcOpts_SessionBegin(); SaveOpts_SessionBegin(); LoadCopy_SessionBegin(); Heap_SessionBegin(); ScriptHooks_On(); Gothic1_SessionBegin(); }
 
 void Opt_SessionEnd() {
   ScriptHooks_Off();
   WFlushAll();
   g_sm.clear();
+  Gothic1_SessionEnd();
   Keep_SessionEnd();
   ItemScripts_Forget();
   SaveOpts_SessionEnd();
@@ -890,8 +904,9 @@ void Opt_WriteStats(FILE* f) {
   LoadCopy_WriteStats(f);
   TextOpts_WriteStats(f);
   Keep_WriteStats(f);
+  Gothic1_WriteStats(f);
   fprintf(f, "     list removals: fast=%ld BAD=%ld\n", S.listFast, S.listBad);
   if (S.cacheTraces) fprintf(f, "     read from the world cache file: %ld ground traces, %ld lights\n", S.cacheTraces, S.cacheLights);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

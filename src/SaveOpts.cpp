@@ -21,9 +21,9 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Save, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Save, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
@@ -64,7 +64,7 @@ static void BitsFrom(unsigned char* data, unsigned pos, const unsigned char* in,
 }
 
 unsigned __fastcall WriteBits_h(void*, void*, const void*, unsigned);
-auto Hook_WriteBits = HOOK(0x00440D80, &WriteBits_h);
+auto Hook_WriteBits = HOOK(ENG(0x00440D80, 0x0043CFF0), &WriteBits_h);
 unsigned __fastcall WriteBits_h(void* buf, void* edx, const void* in, unsigned bits) {
   unsigned& pos = AT(unsigned, buf, 0x10);
   // growing the buffer and the error state stay with the original
@@ -174,8 +174,8 @@ static unsigned FoldHash(const char* s) {
   return h;
 }
 
-static void* const kSymbolCount = (void*)0x007A44E0, * const kSymbolAt = (void*)0x007A3EE0;
-static void* const kHasFlag = (void*)0x007A1D80, * const kGetText = (void*)0x007A2040;
+static void* const kSymbolCount = (void*)ENG(0x007A44E0, 0x006FAA70), * const kSymbolAt = (void*)ENG(0x007A3EE0, 0x006FA410);
+static void* const kHasFlag = (void*)ENG(0x007A1D80, 0x006F8480), * const kGetText = (void*)ENG(0x007A2040, 0x006F8740);
 typedef unsigned(__thiscall* CompareFn)(const void*, const char*);
 
 static void SymbolText(void* sym, zSTRING& out) { ((void(__thiscall*)(void*, void*, int))kGetText)(sym, &out, 0); }
@@ -251,7 +251,7 @@ static bool PlainName(const char* s) {
 }
 
 void* __cdecl MeshLoad_h(void*);
-auto Hook_MeshLoad = HOOK(0x005C7180, &MeshLoad_h);
+auto Hook_MeshLoad = HOOK(ENG(0x005C7180, 0x005A5280), &MeshLoad_h);
 void* __cdecl MeshLoad_h(void* name) {
   if (!Active(OPT_MeshLookup) || !name || !PlainName(ZText(name))) return Hook_MeshLoad(name);
   static zSTRING key;
@@ -259,7 +259,7 @@ void* __cdecl MeshLoad_h(void* name) {
   key.Upper();
   typedef void* (__thiscall* SearchFn)(void*, const void*);
   // zCClassDef::SearchHashTable of zCProgMeshProto
-  void* found = ((SearchFn)0x005AADE0)((void*)0x00982B48, &key);
+  void* found = ((SearchFn)ENG(0x005AADE0, 0x0058B2B0))((void*)ENG(0x00982B48, 0x008C5B48), &key);
   if (!found) return Hook_MeshLoad(name);
   S.meshFast++;
   if (g_optMode[OPT_MeshLookup] == 3) {
@@ -291,7 +291,7 @@ static bool WrittenLater(const char* path) {
 }
 
 int __fastcall FileCopy_h(void*, void*, StringByValue, int);
-auto Hook_FileCopy = HOOK(0x004476D0, &FileCopy_h);
+auto Hook_FileCopy = HOOK(ENG(0x004476D0, 0x00443770), &FileCopy_h);
 int __fastcall FileCopy_h(void* file, void* edx, StringByValue target, int overwrite) {
   if (LoadCopy_Collecting()) {
     // the full Windows paths of both files
@@ -299,14 +299,14 @@ int __fastcall FileCopy_h(void* file, void* edx, StringByValue target, int overw
     zSTRING source = ((zFILE_FILE*)file)->GetFullPath(), goal = to.GetFullPath();
     std::string from = ZText(&source), into = ZText(&goal);
     if (!LoadCopy_Take(from, into)) return Hook_FileCopy(file, edx, target, overwrite);
-    ((void(__thiscall*)(void*))0x00401160)(&target);
+    ((void(__thiscall*)(void*))ENG(0x00401160, 0x00401260))(&target);
     return 1;
   }
   if (!g_copying || !Active(OPT_SaveCopy) || !WrittenLater(ZText(&target))) return Hook_FileCopy(file, edx, target, overwrite);
   g_skipped.push_back(ZText(&target));
   S.copySkipped++;
   // the called function owns its argument
-  ((void(__thiscall*)(void*))0x00401160)(&target);
+  ((void(__thiscall*)(void*))ENG(0x00401160, 0x00401260))(&target);
   return 1;
 }
 
@@ -323,16 +323,18 @@ void SaveOpts_CopyEnd() { g_copying = false; }
 //   fire: +1F4 burning, +1FC was burning, +25C flames; object: +B8 world, +114 bit 4 dontWriteIntoArchive
 // =====================================================================================================
 static std::unordered_map<void*, void*> g_fires;
+static const unsigned kNoArchive = ENG(0x114, 0xF5);
+static const unsigned char kNoArchiveBit = ENG(0x10, 0x01);
 
-static void** const kFireTable = (void**)0x0083D19C;
-static void* const kFirePre = (void*)0x00722C00, * const kFirePost = (void*)0x00722D40;
+static void** const kFireTable = (void**)ENG(0x0083D19C, 0x007DD9E4);
+static void* const kFirePre = (void*)ENG(0x00722C00, 0x00681220), * const kFirePost = (void*)ENG(0x00722D40, 0x00681360);
 // both functions start with "push esi"; anything else means that they were switched off or replaced
 static bool FireCodeUnchanged() { return *(unsigned char*)kFirePre == 0x56 && *(unsigned char*)kFirePost == 0x56; }
 
 void __fastcall FirePre_h(void* fire, void* edx) {
-  void* flames = AT(void*, fire, 0x25C);
-  if (Active(OPT_FireSave) && SessionKind() == K_SAVE && FireCodeUnchanged() && flames && AT(void*, flames, 0xB8) && AT(int, fire, 0x1F4) == 1 && !(AT(unsigned char, flames, 0x114) & 0x10)) {
-    AT(unsigned char, flames, 0x114) |= 0x10;
+  void* flames = AT(void*, fire, ENG(0x25C, 0x238));
+  if (Active(OPT_FireSave) && SessionKind() == K_SAVE && FireCodeUnchanged() && flames && AT(void*, flames, ENG(0xB8, 0xA8)) && AT(int, fire, ENG(0x1F4, 0x1D4)) == 1 && !(AT(unsigned char, flames, kNoArchive) & kNoArchiveBit)) {
+    AT(unsigned char, flames, kNoArchive) |= kNoArchiveBit;
     g_fires[fire] = flames;
     S.firesKept++;
     return;
@@ -343,13 +345,13 @@ void __fastcall FirePre_h(void* fire, void* edx) {
 void __fastcall FirePost_h(void* fire, void* edx) {
   auto it = g_fires.find(fire);
   if (it == g_fires.end()) { ((void(__fastcall*)(void*, void*))kFirePost)(fire, edx); return; }
-  AT(unsigned char, it->second, 0x114) &= ~0x10;
-  AT(int, fire, 0x1FC) = 1;
+  AT(unsigned char, it->second, kNoArchive) &= ~kNoArchiveBit;
+  AT(int, fire, ENG(0x1FC, 0x1DC)) = 1;
   g_fires.erase(it);
 }
 
 static void HookFires() {
-  void** pre = kFireTable + 0x120 / 4, ** post = kFireTable + 0x124 / 4;
+  void** pre = kFireTable + ENG(0x120, 0x110) / 4, ** post = kFireTable + ENG(0x124, 0x114) / 4;
   if (*pre != kFirePre || *post != kFirePost) return;
   DWORD old;
   if (!VirtualProtect(pre, 8, PAGE_READWRITE, &old)) return;
@@ -361,7 +363,7 @@ static void HookFires() {
 // Scripts of the game patch single bytes of engine functions while a world starts. That would break a hook at the same place.
 static void CheckHooks() {
   static bool reported = false;
-  for (unsigned a : { 0x00440D80u, 0x005C7180u, 0x004476D0u, 0x00526E00u, 0x00525BC0u, 0x007A3B60u, 0x00526DF0u, 0x0077FE30u })
+  for (unsigned a : { ENG(0x00440D80u, 0x0043CFF0), ENG(0x005C7180u, 0x005A5280), ENG(0x004476D0u, 0x00443770), ENG(0x00526E00u, 0x005161C0), ENG(0x00525BC0u, 0x00515020), ENG(0x007A3B60u, 0x006FA090), ENG(0x00526DF0u, 0x0050FDD0), ENG(0x0077FE30u, 0x006D6CA0) })
     if (*(unsigned char*)a != 0xE9 && !reported) { reported = true; Diag::Log("!!! the hook at %08X was overwritten by someone else", a); }
 }
 
@@ -378,7 +380,7 @@ void SaveOpts_SessionBegin() {
 void SaveOpts_SessionEnd() {
   std::unordered_map<unsigned, std::vector<void*>>().swap(g_constants);
   g_constantsReady = false;
-  for (auto& kv : g_fires) AT(unsigned char, kv.second, 0x114) &= ~0x10;
+  for (auto& kv : g_fires) AT(unsigned char, kv.second, kNoArchive) &= ~kNoArchiveBit;
   if (!g_fires.empty()) { Diag::Log("!!! FastFireSave: %u fires were not handled after the save", (unsigned)g_fires.size()); g_fires.clear(); }
 }
 
@@ -387,4 +389,4 @@ void SaveOpts_WriteStats(FILE* f) {
           S.bitWrites, S.bitWriteBad, S.logFast, S.logBad, S.lessBad, S.meshFast, S.meshBad, S.copySkipped, S.firesKept);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

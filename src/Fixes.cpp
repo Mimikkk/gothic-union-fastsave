@@ -12,9 +12,9 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Fixes, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Fixes, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 
@@ -49,18 +49,18 @@ void Fixes_OnFrame() {
 // The counters are reset by zCPolygon::PrepareRendering once per zCWorld::Render. Doing the same when the table is nearly
 // full is safe for memory: everything that still points into it points to static memory. Polygons that were clipped but not
 // drawn yet can be wrong for one frame.
-static int& s_numClipFeat = *(int*)0x00921334;
+static int& s_numClipFeat = *(int*)ENG(0x00921334, 0x0089C488);
 static const int kClipFeatLimit = 7800;                 // of 8,199: one polygon needs far less than the rest
 
 int __fastcall ClipToFrustum_h(void*, int);
-auto Hook_ClipToFrustum = HOOK(0x005B7B20, &ClipToFrustum_h);
+auto Hook_ClipToFrustum = HOOK(ENG(0x005B7B20, 0x005961B0), &ClipToFrustum_h);
 int __fastcall ClipToFrustum_h(void* poly, int planes) {
   if (g_fixSkyCrash && s_numClipFeat >= kClipFeatLimit) {
     static long count = 0;
     if (++count <= 5) Diag::Log("table of clipped vertices was full (%d) and has been reset, the original would have crashed soon%s", s_numClipFeat, count == 5 ? "  (not logged any more)" : "");
-    ((void(__cdecl*)())0x005B79F0)();                   // zCPolygon::PrepareRendering
+    ((void(__cdecl*)())ENG(0x005B79F0, 0x005960A0))();                   // zCPolygon::PrepareRendering
   }
   return Hook_ClipToFrustum(poly, planes);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

@@ -23,9 +23,9 @@
 #include "Diag.h"
 #include "Text.h"
 
-HOOKSPACE(zFastSaveLoad_Text, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Text, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
@@ -137,7 +137,7 @@ static long FilePos(void* f) { return ((PosFn)(*(void***)f)[0xA8 / 4])(f); }
 static void FileSeek(void* f, long p) { ((SeekFn)(*(void***)f)[0xAC / 4])(f, p); }
 
 void __fastcall SkipChunk_h(void*, int);
-auto Hook_SkipChunk = HOOK(0x00526E00, &SkipChunk_h);
+auto Hook_SkipChunk = HOOK(ENG(0x00526E00, 0x005161C0), &SkipChunk_h);
 void __fastcall SkipChunk_h(void* arc, int forget) {
   void* file = AT(void*, arc, 0x2C);
   if (!Active(OPT_Skip) || AT(int, arc, 0x4C) <= 0 || AT(int, arc, 0x3C) || AT(int, arc, 0x24) || !file) { Hook_SkipChunk(arc, forget); return; }
@@ -182,7 +182,7 @@ static bool UpperAscii(char* p, unsigned n) {
 }
 
 void* __fastcall Upper_h(void*, void*);
-auto Hook_Upper = HOOK(0x0046AB00, &Upper_h);
+auto Hook_Upper = HOOK(ENG(0x0046AB00, 0x00465390), &Upper_h);
 void* __fastcall Upper_h(void* z, void* edx) {
   char* p = AT(char*, z, 8);
   const unsigned n = ZLength(z);
@@ -207,12 +207,12 @@ void* __fastcall Upper_h(void* z, void* edx) {
 // =====================================================================================================
 static void* Concat(void* r, const char* a, unsigned na, const char* b, unsigned nb) {
   const unsigned n = na + nb;
-  AT(unsigned, r, 0) = 0x0082E6F0;
+  AT(unsigned, r, 0) = ENG(0x0082E6F0, 0x007D06E8);
   AT(unsigned, r, 4) = 0;
   if (!n) { AT(char*, r, 8) = nullptr; AT(unsigned, r, 0xC) = AT(unsigned, r, 0x10) = 0; return r; }
   const unsigned room = n | 31;
   // the engine's operator new: the engine will free it
-  char* p = ((char*(__cdecl*)(unsigned))0x00565F50)(room + 2);
+  char* p = ((char*(__cdecl*)(unsigned))ENG(0x00565F50, 0x0054EBA0))(room + 2);
   p[0] = 0;
   memcpy(p + 1, a, na);
   memcpy(p + 1 + na, b, nb);
@@ -232,14 +232,14 @@ static void* CheckConcat(ConcatFn original, void* r, const void* x, const void* 
 static bool ConcatOn() { return g_optOn[OPT_Concat]; }
 
 void* __cdecl ConcatZZ_h(void*, const void*, const void*);
-auto Hook_ConcatZZ = HOOK(0x004045C0, &ConcatZZ_h);
+auto Hook_ConcatZZ = HOOK(ENG(0x004045C0, 0x00404480), &ConcatZZ_h);
 void* __cdecl ConcatZZ_h(void* r, const void* x, const void* y) {
   if (!ConcatOn() || !x || !y) return Hook_ConcatZZ(r, x, y);
   if (g_optMode[OPT_Concat] == 3 && IsMainThread()) return CheckConcat(Hook_ConcatZZ, r, x, y, ZText(x), ZLength(x), ZText(y), ZLength(y));
   return Concat(r, ZText(x), ZLength(x), ZText(y), ZLength(y));
 }
 void* __cdecl ConcatCZ_h(void*, const void*, const void*);
-auto Hook_ConcatCZ = HOOK(0x00404710, &ConcatCZ_h);
+auto Hook_ConcatCZ = HOOK(ENG(0x00404710, 0x004045D0), &ConcatCZ_h);
 void* __cdecl ConcatCZ_h(void* r, const void* x, const void* y) {
   if (!ConcatOn() || !x || !y) return Hook_ConcatCZ(r, x, y);
   const unsigned n = (unsigned)strlen((const char*)x);
@@ -247,7 +247,7 @@ void* __cdecl ConcatCZ_h(void* r, const void* x, const void* y) {
   return Concat(r, (const char*)x, n, ZText(y), ZLength(y));
 }
 void* __cdecl ConcatZC_h(void*, const void*, const void*);
-auto Hook_ConcatZC = HOOK(0x00404880, &ConcatZC_h);
+auto Hook_ConcatZC = HOOK(ENG(0x00404880, 0x00404740), &ConcatZC_h);
 void* __cdecl ConcatZC_h(void* r, const void* x, const void* y) {
   if (!ConcatOn() || !x || !y) return Hook_ConcatZC(r, x, y);
   const unsigned n = (unsigned)strlen((const char*)y);
@@ -273,7 +273,7 @@ struct ClassEntry { std::string name; void* def; };
 static ClassEntry g_classes[256];
 
 void* __fastcall ClassByString_h(void*, void*);
-auto Hook_ClassByString = HOOK(0x00525BC0, &ClassByString_h);
+auto Hook_ClassByString = HOOK(ENG(0x00525BC0, 0x00515020), &ClassByString_h);
 void* __fastcall ClassByString_h(void* arc, void* name) {
   const unsigned n = ZLength(name);
   if (!Active(OPT_ClassLookup) || !n) return Hook_ClassByString(arc, name);
@@ -298,10 +298,10 @@ void* __fastcall ClassByString_h(void* arc, void* name) {
 // =====================================================================================================
 struct SymbolEntry { void* table; unsigned hash; int index; };
 static SymbolEntry g_symbols[32768];
-static void** const kCurrentTable = (void**)0x00AB6428;
+static void** const kCurrentTable = (void**)ENG(0x00AB6428, 0x008DE174);
 
 int __fastcall SymbolIndex_h(void*, void*, void*);
-auto Hook_SymbolIndex = HOOK(0x007A3B60, &SymbolIndex_h);
+auto Hook_SymbolIndex = HOOK(ENG(0x007A3B60, 0x006FA090), &SymbolIndex_h);
 int __fastcall SymbolIndex_h(void* table, void* edx, void* name) {
   if (!g_optOn[OPT_SymbolLookup] || !IsMainThread()) return Hook_SymbolIndex(table, edx, name);
   const char* s = ZText(name);
@@ -329,4 +329,4 @@ void TextOpts_WriteStats(FILE* f) {
           S.skips, S.skippedKB, S.skipBad, S.classFast, S.classBad, S.symbolFast, S.symbolBad, S.upperBad, S.concatBad);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

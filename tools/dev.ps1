@@ -1,4 +1,4 @@
-# Build the plugin and install it into Archolos (System\Autorun\zFastSaveLoad.dll).
+# Build the plugin and install it into Archolos, or into the game in $env:GOTHIC_DIR (System\Autorun\zFastSaveLoad.dll).
 #   tools\dev.ps1            build + install
 #   tools\dev.ps1 -NoBuild   install the existing build
 #   tools\dev.ps1 -Remove    uninstall

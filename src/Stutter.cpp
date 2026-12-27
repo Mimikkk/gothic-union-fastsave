@@ -19,9 +19,9 @@
 #include "Diag.h"
 #include "Sampler.h"
 
-HOOKSPACE(zFastSaveLoad_Stutter, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Stutter, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
 
@@ -98,23 +98,23 @@ static void __fastcall Sound_h(void* wave, void* e) {
   if (IsMainThread()) {
     // zCWaveData::GetName returns a zSTRING by value
     char raw[sizeof(zSTRING)];
-    ((void*(__thiscall*)(void*, void*))0x004F5E70)(wave, raw);
+    ((void*(__thiscall*)(void*, void*))ENG(0x004F5E70, 0x004E7BE0))(wave, raw);
     const char* name = AT(const char*, raw, 8);
     if (name && !g_soundsSeen.insert(name).second) g_soundsAgain++;
-    ((void(__thiscall*)(void*))0x00401160)(raw);
+    ((void(__thiscall*)(void*))ENG(0x00401160, 0x00401260))(raw);
   }
   ((This0)Real_Sound)(wave, e);
 }
 
 static void Install() {
-  Real_Texture.Set(0x005F54D0, &Texture_h);
-  Real_Mesh.Set(0x005C7180, &Mesh_h);
-  Real_Model.Set(0x00589250, &Model_h);
-  Real_Body.Set(0x005A01D0, &Body_h);
-  Real_Morph.Set(0x005A3900, &Morph_h);
-  Real_Wake.Set(0x0072CBA0, &Wake_h);
-  Real_Insert.Set(0x00777BE0, &Insert_h);
-  Real_Sound.Set(0x004FB9A0, &Sound_h);
+  Real_Texture.Set(ENG(0x005F54D0, 0x005CA5E0), &Texture_h);
+  Real_Mesh.Set(ENG(0x005C7180, 0x005A5280), &Mesh_h);
+  Real_Model.Set(ENG(0x00589250, 0x0056EA80), &Model_h);
+  Real_Body.Set(ENG(0x005A01D0, 0x00580780), &Body_h);
+  Real_Morph.Set(ENG(0x005A3900, 0x00583EB0), &Morph_h);
+  Real_Wake.Set(ENG(0x0072CBA0, 0x0068A6C0), &Wake_h);
+  Real_Insert.Set(ENG(0x00777BE0, 0x006CF9A0), &Insert_h);
+  Real_Sound.Set(ENG(0x004FB9A0, 0x004ED320), &Sound_h);
 }
 
 // ---------------------------------------------------------------- frames
@@ -187,7 +187,7 @@ void SoundCache_OnFrame() {
   DWORD now = GetTickCount();
   if (now - lastCheck < 2000 || (g_soundCacheMB <= 0 && g_soundCacheMs <= 0)) return;
   lastCheck = now;
-  char* manager = *(char**)0x0099AB30;
+  char* manager = *(char**)ENG(0x0099AB30, 0x008CE9D0);
   if (!manager) return;
   MEMORYSTATUSEX m{ sizeof(m) };
   GlobalMemoryStatusEx(&m);
@@ -197,7 +197,7 @@ void SoundCache_OnFrame() {
   for (int i = 0, n = AT(int, manager, 0x20); caches && i < n; i++) {
     char* c = caches + i * 0x1C;
     zCClassDef* d = AT(zCClassDef*, c, 0);
-    if (d != (zCClassDef*)0x0099ADC0 && (!d || d->baseClassDef != (zCClassDef*)0x0099ADC0)) continue;
+    if (d != (zCClassDef*)ENG(0x0099ADC0, 0x008CEBD0) && (!d || d->baseClassDef != (zCClassDef*)ENG(0x0099ADC0, 0x008CEBD0))) continue;
     int& bytes = AT(int, c, 0x14);
     unsigned& time = AT(unsigned, c, 0x18);
     if (!time) continue;
@@ -209,4 +209,4 @@ void SoundCache_OnFrame() {
   }
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

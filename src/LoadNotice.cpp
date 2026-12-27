@@ -10,98 +10,82 @@
 #include "DevOverride.h"
 #include <ZenGin/zGothicAPI.h>
 #include <cmath>
-#include <string>
+#include <vector>
 #include "Common.h"
 #include "Diag.h"
+#include "SignFont.h"
 
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "shell32.lib")
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 bool g_loadNotice = true;
 
 static HANDLE g_thread = nullptr, g_wake = nullptr;
 // 0 = hidden, 1 = loading, 2 = loaded
 static volatile LONG g_show = 0;
-static volatile LONG g_x = 0, g_y = 0, g_scale = 100;
-static bool g_polish = false;
 
-static const int kDots = 10;
-static const float kPi2 = 6.2831853f;
+// Everything that the thread needs. It is made by the game and never changed afterwards
+struct Look {
+  SignFont font;
+  // "Loading...", "Loaded", "."
+  Picture text[2], dot;
+  int x = 0, y = 0, w = 0, h = 0;          // the window
+  int right = 0, top = 0;                  // of the text in it
+  bool SameAs(const Look& o) const { return x == o.x && y == o.y && w == o.w && h == o.h && text[0].argb == o.text[0].argb && text[1].argb == o.text[1].argb; }
+};
+static Look* volatile g_look = nullptr;
 
 struct Canvas {
   int w = 0, h = 0;
   HDC dc = nullptr;
   HBITMAP bitmap = nullptr;
   unsigned* pixels = nullptr;
-  HFONT font = nullptr;
-  bool Create(int width, int height, int fontSize) {
+  bool Create(int width, int height) {
     w = width; h = height;
     dc = CreateCompatibleDC(nullptr);
     BITMAPINFO bi{};
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
     bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
     bitmap = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void**)&pixels, nullptr, 0);
-    font = CreateFontW(-fontSize, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Palatino Linotype");
-    if (!dc || !bitmap || !font) return false;
+    if (!dc || !bitmap) return false;
     SelectObject(dc, bitmap);
-    SelectObject(dc, font);
-    SetBkMode(dc, TRANSPARENT);
     return true;
   }
-  ~Canvas() { if (dc) DeleteDC(dc); if (bitmap) DeleteObject(bitmap); if (font) DeleteObject(font); }
+  ~Canvas() { if (dc) DeleteDC(dc); if (bitmap) DeleteObject(bitmap); }
 };
 
-// a round dot with soft edges, as coverage in the blue channel
-static void Dot(Canvas& c, float cx, float cy, float r, float light) {
-  for (int y = (int)(cy - r - 1); y <= (int)(cy + r + 1); y++)
-    for (int x = (int)(cx - r - 1); x <= (int)(cx + r + 1); x++) {
-      if (x < 0 || y < 0 || x >= c.w || y >= c.h) continue;
-      const float d = sqrtf((x - cx) * (x - cx) + (y - cy) * (y - cy));
-      float a = r + 0.5f - d;
-      a = a < 0 ? 0 : a > 1 ? 1 : a;
-      const unsigned v = (unsigned)(a * light * 255);
-      if (v > (c.pixels[y * c.w + x] & 0xFF)) c.pixels[y * c.w + x] = v;
-    }
+// The window wants colors that are multiplied by their opacity. Color of the text as in SaveNotice.cpp
+static void Put(Canvas& c, const Picture& p, float left, float top, float light, float strength) {
+  const int x0 = (int)floorf(left + 0.5f), y0 = (int)floorf(top + 0.5f);
+  for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) {
+    const int tx = x0 + x, ty = y0 + y;
+    const unsigned v = p.argb[(size_t)y * p.w + x];
+    if (!(v >> 24) || tx < 0 || ty < 0 || tx >= c.w || ty >= c.h) continue;
+    const float a = (v >> 24) / 255.0f * strength;
+    unsigned& to = c.pixels[(size_t)ty * c.w + tx];
+    const float color[4] = { (v & 255) * light * 170 / 255 * a, (v >> 8 & 255) * light * 225 / 255 * a, (v >> 16 & 255) * light * a, 255 * a };
+    unsigned r = 0;
+    for (int k = 0; k < 4; k++) r |= (unsigned)(color[k] + (to >> k * 8 & 255) * (1 - a)) << k * 8;
+    to = r;
+  }
 }
 
-static void Draw(Canvas& c, bool loaded, float turn, float strength) {
-  memset(c.pixels, 0, c.w * c.h * 4);
-  const wchar_t* text = loaded ? (g_polish ? L"Załadowano" : L"Loaded") : (g_polish ? L"Ładowanie..." : L"Loading...");
-  RECT r{ 0, 0, c.w, c.h };
-  SetTextColor(c.dc, RGB(255, 255, 255));
-  SIZE size{};
-  GetTextExtentPoint32W(c.dc, text, (int)wcslen(text), &size);
-  r.left = c.w - size.cx - 6;
-  DrawTextW(c.dc, text, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_LEFT);
-  GdiFlush();
-  if (!loaded) {
-    const float radius = c.h * 0.27f, cx = r.left - c.h * 0.55f, cy = c.h * 0.5f;
-    for (int i = 0; i < kDots; i++) {
-      float behind = turn * kDots - i;
-      while (behind < 0) behind += kDots;
-      const float angle = i * kPi2 / kDots;
-      Dot(c, cx + sinf(angle) * radius, cy - cosf(angle) * radius, c.h * 0.042f, 0.12f + 0.88f * (1 - behind / kDots));
-    }
+static void Draw(Canvas& c, const Look& l, bool loaded, float turn, float strength) {
+  memset(c.pixels, 0, (size_t)c.w * c.h * 4);
+  const Picture& text = l.text[loaded ? 1 : 0];
+  const float left = (float)(l.right - text.w);
+  Put(c, text, left, (float)l.top, 1, strength);
+  if (loaded) return;
+  for (int i = 0; i < kRingDots; i++) {
+    float behind = turn * kRingDots - i;
+    if (behind < 0) behind += kRingDots;
+    const float angle = i * 6.2831853f / kRingDots, light = (40 + 215 * (1 - behind / kRingDots)) / 255;
+    Put(c, l.dot, left - RingDistance(l.font) + sinf(angle) * RingRadius(l.font) - l.font.dotX,
+        l.top + RingMiddle(l.font) - cosf(angle) * RingRadius(l.font) - l.font.dotY, light, strength * light);
   }
-  // coverage -> color with a dark edge, so that it can be read on a bright sky. Colors are multiplied by the opacity
-  static std::vector<unsigned char> cover;
-  cover.resize(c.w * c.h);
-  for (int i = 0; i < c.w * c.h; i++) cover[i] = (unsigned char)(c.pixels[i] & 0xFF);
-  for (int y = 0; y < c.h; y++)
-    for (int x = 0; x < c.w; x++) {
-      const int i = y * c.w + x;
-      unsigned edge = 0;
-      for (int dy = -1; dy <= 2; dy++) for (int dx = -1; dx <= 2; dx++) {
-        const int nx = x - dx, ny = y - dy;
-        if (nx >= 0 && ny >= 0 && nx < c.w && ny < c.h && cover[ny * c.w + nx] > edge) edge = cover[ny * c.w + nx];
-      }
-      const float a = cover[i] / 255.0f, shade = edge / 255.0f * 0.75f;
-      const float all = (a + shade * (1 - a)) * strength, ink = a * strength;
-      c.pixels[i] = (unsigned)(all * 255) << 24 | (unsigned)(ink * 255) << 16 | (unsigned)(ink * 225) << 8 | (unsigned)(ink * 170);
-    }
 }
 
 static DWORD WINAPI NoticeThread(void*) {
@@ -112,6 +96,7 @@ static DWORD WINAPI NoticeThread(void*) {
   RegisterClassA(&wc);
   HWND window = nullptr;
   Canvas* canvas = nullptr;
+  Look* look = nullptr;
   for (;;) {
     if (!g_show) {
       if (window) { DestroyWindow(window); window = nullptr; }
@@ -119,18 +104,20 @@ static DWORD WINAPI NoticeThread(void*) {
       WaitForSingleObject(g_wake, INFINITE);
       continue;
     }
+    // another size of the picture
+    if (window && look != g_look) { DestroyWindow(window); window = nullptr; delete canvas; canvas = nullptr; }
     if (!window) {
-      const int h = 64 * g_scale / 100;
+      look = g_look;
       canvas = new Canvas();
-      if (!canvas->Create(h * 6, h, h * 45 / 100)) { InterlockedExchange(&g_show, 0); continue; }
+      if (!canvas->Create(look->w, look->h)) { InterlockedExchange(&g_show, 0); continue; }
       window = CreateWindowExA(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, "", WS_POPUP,
-                               g_x - h * 6, g_y, h * 6, h, nullptr, nullptr, wc.hInstance, nullptr);
+                               look->x, look->y, look->w, look->h, nullptr, nullptr, wc.hInstance, nullptr);
       if (!window) { InterlockedExchange(&g_show, 0); continue; }
     }
     const DWORD begin = GetTickCount();
     DWORD loadedAt = 0;
     bool visible = false;
-    while (g_show) {
+    while (g_show && look == g_look) {
       MSG m;
       while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
       const DWORD now = GetTickCount();
@@ -142,7 +129,7 @@ static DWORD WINAPI NoticeThread(void*) {
         if (age > 1400) { InterlockedCompareExchange(&g_show, 0, 2); break; }
         strength = age > 900 ? (1400 - age) / 500.0f : 1;
       }
-      Draw(*canvas, loaded, (now % 1000) / 1000.0f, strength > 1 ? 1 : strength);
+      Draw(*canvas, *look, loaded, (now % 1000) / 1000.0f, strength > 1 ? 1 : strength);
       POINT from{ 0, 0 };
       SIZE size{ canvas->w, canvas->h };
       BLENDFUNCTION blend{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
@@ -151,6 +138,47 @@ static DWORD WINAPI NoticeThread(void*) {
       Sleep(15);
     }
   }
+}
+
+// a font of Windows, if the one of the game cannot be read
+static Picture WindowsText(const wchar_t* text, int height) {
+  Picture p;
+  Canvas c;
+  if (!c.Create(height * 12, height * 2)) return p;
+  HFONT font = CreateFontW(-height * 3 / 4, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, ANTIALIASED_QUALITY, 0, L"Palatino Linotype");
+  HGDIOBJ before = SelectObject(c.dc, font);
+  SetBkMode(c.dc, TRANSPARENT);
+  SetTextColor(c.dc, RGB(255, 255, 255));
+  SIZE size{};
+  GetTextExtentPoint32W(c.dc, text, (int)wcslen(text), &size);
+  TextOutW(c.dc, 0, 0, text, (int)wcslen(text));
+  GdiFlush();
+  p.w = size.cx < c.w ? size.cx : c.w; p.h = size.cy < c.h ? size.cy : c.h;
+  for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) p.argb.push_back((c.pixels[(size_t)y * c.w + x] & 255) << 24 | 0xFFFFFF);
+  SelectObject(c.dc, before);
+  DeleteObject(font);
+  return p;
+}
+
+static Look* MakeLook(const POINT& corner, const RECT& r) {
+  Look* l = new Look();
+  if (!SignFont_Read(SaveNotice_View(), r.bottom, l->font)) { delete l; return nullptr; }
+  const bool polish = SaveNotice_Polish();
+  // code page 1250
+  if (!SignFont_Text(polish ? "\xA3" "adowanie..." : "Loading...", l->text[0]) || !SignFont_Text(polish ? "Za\xB3" "adowano" : "Loaded", l->text[1]) || !SignFont_Text(".", l->dot)) {
+    const int h = (int)l->font.height;
+    l->text[0] = WindowsText(polish ? L"Ładowanie..." : L"Loading...", h);
+    l->text[1] = WindowsText(polish ? L"Załadowano" : L"Loaded", h);
+    l->dot = WindowsText(L".", h);
+  }
+  const int side = (int)(l->font.height * 1.5f), wide = l->text[0].w > l->text[1].w ? l->text[0].w : l->text[1].w;
+  l->right = side + wide;
+  l->top = (int)(l->font.height * 0.5f);
+  l->w = l->right + 2;
+  l->h = (int)(l->font.height * 2) + 2;
+  l->x = corner.x + r.right * kSignRight / 8192 - l->right;
+  l->y = corner.y + r.bottom * kSignTop / 8192 - l->top;
+  return l;
 }
 
 // true = the sign is shown, and the loading screen is not needed
@@ -164,12 +192,12 @@ bool LoadNotice_Begin() {
   if (SHQueryUserNotificationState(&state) == S_OK && state == QUNS_RUNNING_D3D_FULL_SCREEN) return false;
   RECT r{};
   if (!GetClientRect(game, &r) || r.bottom < 200) return false;
-  POINT corner{ r.right, 0 };
+  POINT corner{ 0, 0 };
   ClientToScreen(game, &corner);
-  g_x = corner.x - r.right * 35 / 1000;
-  g_y = corner.y + r.bottom * 28 / 1000;
-  g_scale = r.bottom * 100 / 1080;
-  g_polish = SaveNotice_Polish();
+  Look* look = MakeLook(corner, r);
+  if (!look) return false;
+  // the thread may still use the old one: it stays in memory. That only happens when the size of the picture changes
+  if (g_look && g_look->SameAs(*look)) delete look; else g_look = look;
   if (!g_thread) {
     g_wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     g_thread = CreateThread(nullptr, 0, NoticeThread, nullptr, 0, nullptr);
@@ -182,4 +210,4 @@ bool LoadNotice_Begin() {
 
 void LoadNotice_End() { InterlockedCompareExchange(&g_show, 2, 1); }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE
