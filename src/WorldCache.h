@@ -1,8 +1,9 @@
 #pragma once
+#include "Engine.h"
 #include <cstdint>
 #include <functional>
 #include <vector>
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
   // one remembered trace; the first 28 bytes are the question
   enum TraceState { T_EMPTY, T_MISS, T_HIT };
   struct TraceSlot { unsigned p[6]; int flags; int state; void* poly; unsigned at[3]; };

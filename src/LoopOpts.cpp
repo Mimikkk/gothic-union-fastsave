@@ -22,9 +22,9 @@
 #include "Diag.h"
 #include "Text.h"
 
-HOOKSPACE(zFastSaveLoad_Loop, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Loop, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
@@ -87,12 +87,12 @@ static void SortLikeCrt(SortKey* base, int count) {     // qsort of Visual C++ 6
 }
 
 void __fastcall ZoneUpdate_h(void*, void*, void*);
-auto Hook_ZoneUpdate = HOOK(0x0063BEF0, &ZoneUpdate_h);
+auto Hook_ZoneUpdate = HOOK(ENG(0x0063BEF0, 0x0060B8C0), &ZoneUpdate_h);
 void __fastcall ZoneUpdate_h(void* sorter, void* edx, void* object) {
   static const unsigned char code[] = { 0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C, 0x8B, 0x07 };
   static std::vector<SortKey> keys[3];                  // main thread only
-  bool mine = Active(OPT_ZoneSort) && AT(int, sorter, 0x40) == 0 && Unchanged(0x0063B1B0, code, sizeof(code));
-  for (int d = 0; mine && d < 3; d++) mine = AT(unsigned, sorter, 0x1C + d * 16) == 0x0063B1B0;
+  bool mine = Active(OPT_ZoneSort) && AT(int, sorter, 0x40) == 0 && Unchanged(ENG(0x0063B1B0, 0x0060AB30), code, sizeof(code));
+  for (int d = 0; mine && d < 3; d++) mine = AT(unsigned, sorter, 0x1C + d * 16) == ENG(0x0063B1B0, 0x0060AB30);
   if (!mine) { Hook_ZoneUpdate(sorter, edx, object); return; }
   typedef const float*(__thiscall* BoxFn)(void*, void*);
   BoxFn box = (BoxFn)(*(void***)sorter)[1];
@@ -105,7 +105,7 @@ void __fastcall ZoneUpdate_h(void* sorter, void* edx, void* object) {
   }
   S.zoneSorts++; S.zoneCount = AT(int, sorter, 0x18);
   if (g_optMode[OPT_ZoneSort] == 3) {
-    ((void(__thiscall*)(void*))0x0063BD30)(sorter);     // zCBBox3DSorterBase::Sort
+    ((void(__thiscall*)(void*))ENG(0x0063BD30, 0x0060B700))(sorter);     // zCBBox3DSorterBase::Sort
     for (int d = 0; d < 3; d++) {
       void** nodes = AT(void**, sorter, 0x10 + d * 16);
       for (size_t i = 0; i < keys[d].size(); i++)
@@ -133,7 +133,7 @@ static void BitsTo(unsigned char* out, const unsigned char* data, unsigned pos, 
 }
 
 unsigned __fastcall ReadBits_h(void*, void*, void*, unsigned);
-auto Hook_ReadBits = HOOK(0x00441180, &ReadBits_h);
+auto Hook_ReadBits = HOOK(ENG(0x00441180, 0x0043D380), &ReadBits_h);
 unsigned __fastcall ReadBits_h(void* buf, void* edx, void* out, unsigned bits) {
   if (!Active(OPT_Buffer)) return Hook_ReadBits(buf, edx, out, bits);
   unsigned& pos = AT(unsigned, buf, 0x10); const unsigned char* data = AT(const unsigned char*, buf, 8);
@@ -173,7 +173,7 @@ static const char* BufferLine(const char* p, bool binary, std::string& acc) {
 }
 
 void __fastcall ArcLine_h(void*, void*);
-auto Hook_ArcLine = HOOK(0x00525300, &ArcLine_h);
+auto Hook_ArcLine = HOOK(ENG(0x00525300, 0x00514750), &ArcLine_h);
 void __fastcall ArcLine_h(void* arc, void* str) {
   void* buf = AT(void*, arc, 0x30);
   if (!AT(int, arc, 0x24) || !buf || !Active(OPT_Buffer) || (AT(unsigned, buf, 0x10) & 7) || AT(unsigned, buf, 0x10) >> 3 != AT(unsigned, buf, 0xC)) { Hook_ArcLine(arc, str); return; }
@@ -213,10 +213,10 @@ void __fastcall ArcLine_h(void* arc, void* str) {
 struct VarTable { const int* idx = nullptr; int n = 0; char** syms = nullptr; std::vector<void**> vars; };
 static bool g_varsStale = false;
 void __fastcall VarReset_h(void*, void*, void*, void*);
-auto Hook_VarReset = HOOK(0x00796BC0, &VarReset_h);
+auto Hook_VarReset = HOOK(ENG(0x00796BC0, 0x006ED540), &VarReset_h);
 void __fastcall VarReset_h(void* parser, void* edx, void* list, void* object) {
   static const unsigned char getSymbol[] = { 0x8B, 0x44, 0x24, 0x04, 0x85, 0xC0, 0x7C }, getAdr[] = { 0x8B, 0x41, 0x1C, 0xC3 }, setAdr[] = { 0x8B, 0x44, 0x24, 0x04, 0x89, 0x41, 0x1C };
-  if (!Active(OPT_VarReset) || !Unchanged(0x007A3EE0, getSymbol, sizeof(getSymbol)) || !Unchanged(0x007A1DC0, getAdr, sizeof(getAdr)) || !Unchanged(0x007A2F20, setAdr, sizeof(setAdr))) {
+  if (!Active(OPT_VarReset) || !Unchanged(ENG(0x007A3EE0, 0x006FA410), getSymbol, sizeof(getSymbol)) || !Unchanged(ENG(0x007A1DC0, 0x006F84C0), getAdr, sizeof(getAdr)) || !Unchanged(ENG(0x007A2F20, 0x006F9400), setAdr, sizeof(setAdr))) {
     Hook_VarReset(parser, edx, list, object); return;
   }
   const int* idx = AT(const int*, list, 0); int n = AT(int, list, 8);
@@ -293,7 +293,7 @@ void LoopOpts_ForgetModel(void* proto) {                // a model prototype is 
 }
 
 int __fastcall SearchAni_h(void*, void*);
-auto Hook_SearchAni = HOOK(0x00589FC0, &SearchAni_h);
+auto Hook_SearchAni = HOOK(ENG(0x00589FC0, 0x0056F850), &SearchAni_h);
 int __fastcall SearchAni_h(void* proto, void* name) {
   if (!Active(OPT_AniSearch)) return Hook_SearchAni(proto, name);
   void** list = AT(void**, proto, 0x48); int count = AT(int, proto, 0x50);
@@ -348,7 +348,7 @@ static bool PickRange(const void* self, unsigned n, const void* single, const vo
 }
 
 void* __fastcall PickWord_h(void*, void*, void*, unsigned, void*, void*);
-auto Hook_PickWord = HOOK(0x0046AF80, &PickWord_h);
+auto Hook_PickWord = HOOK(ENG(0x0046AF80, 0x00465DB0), &PickWord_h);
 void* __fastcall PickWord_h(void* self, void* edx, void* result, unsigned n, void* single, void* skip) {
   if (!Active(OPT_Words)) return Hook_PickWord(self, edx, result, n, single, skip);
   static std::string word;                              // main thread only
@@ -362,7 +362,7 @@ void* __fastcall PickWord_h(void* self, void* edx, void* result, unsigned n, voi
       if (S.wordBad++ < 20) Diag::Log("!!! FastWords: word is '%.60s', the original has '%.60s'", word.c_str(), ZText(r));
     return r;
   }
-  return ((void*(__thiscall*)(void*, const char*))0x004010C0)(result, word.c_str());   // zSTRING::zSTRING(char const*)
+  return ((void*(__thiscall*)(void*, const char*))ENG(0x004010C0, 0x004013A0))(result, word.c_str());   // zSTRING::zSTRING(char const*)
 }
 
 // =====================================================================================================
@@ -373,4 +373,4 @@ void LoopOpts_WriteStats(FILE* f) {
           S.zoneSorts, S.zoneCount, S.zoneBad, S.bufLines, S.bitReads, S.bitBad, S.varResets, S.varBad, S.aniFast, (unsigned)g_aniTables.size(), S.aniBad, S.words, S.wordBad);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

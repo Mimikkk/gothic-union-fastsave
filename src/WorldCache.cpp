@@ -18,7 +18,7 @@
 #include "Diag.h"
 #include "WorldCache.h"
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
 
@@ -195,4 +195,4 @@ void WorldCache_SessionEnd() {
   });
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

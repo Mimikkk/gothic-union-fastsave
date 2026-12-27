@@ -36,9 +36,9 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Keep, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Keep, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
@@ -51,7 +51,7 @@ static bool Active() { return g_optMode[OPT_KeepObjects] && SessionKind() == K_L
 struct KeepClass { const char* name; unsigned length; zCClassDef* def; unsigned size; };
 static KeepClass g_classes[3] = { { "zCVob", 5, nullptr, 0 }, { "zCVobSpot:zCVob", 15, nullptr, 0 }, { "zCVobLight:zCVob", 16, nullptr, 0 } };
 static const KeepClass* const kLight = &g_classes[2];
-static zCClassDef* const kMesh = (zCClassDef*)0x00982B48;
+static zCClassDef* const kMesh = (zCClassDef*)ENG(0x00982B48, 0x008C5B48);
 
 static zCClassDef* ClassOf(void* o) { return ((zCClassDef*(__thiscall*)(void*))(*(void***)o)[0])(o); }
 
@@ -64,7 +64,7 @@ static bool FindClasses() {
       own = own.substr(0, own.find(':'));
       zSTRING name(own.c_str());
       c.def = zCClassDef::GetClassDef(name);
-      if (!c.def || c.def->classSize < 0x120 || c.def->classSize > 0x400) state = 2;
+      if (!c.def || c.def->classSize < ENG(0x120, 0x100) || c.def->classSize > 0x400) state = 2;
       else c.size = c.def->classSize;
     }
   }
@@ -89,44 +89,122 @@ static uint64_t MixBytes(uint64_t h, const char* p, unsigned n) {
 // tree (+30), the bounding sphere, which is calculated when it is needed (+94), objects that touch it (+A4), its light color
 // (+E4 to +F7 and two flags that say that it is out of date).
 // "twin" compares two different objects: then the addresses of the lists of a light are left out.
+static const unsigned kFlags = ENG(0x104, 0xE4), kLightData = ENG(0x120, 0x100);
 static uint64_t Fingerprint(const void* vob, const KeepClass& c, bool twin = false) {
   uint64_t h = 1469598103934665603ull;
   auto range = [&](unsigned from, unsigned to) { for (unsigned i = from; i < to; i += 4) h = Mix(h, AT(const unsigned, vob, i)); };
   // name: +18 text, +1C length
   if (const unsigned n = AT(const unsigned, vob, 0x1C)) h = MixBytes(h, AT(const char* const, vob, 0x18), n);
   range(0x3C, 0x94);
-  range(0xB0, 0xE4);
-  range(0xF8, 0x104);
+  range(ENG(0xB0, 0xA0), ENG(0xE4, 0xC4));
+  range(ENG(0xF8, 0xD8), ENG(0x104, 0xE4));
   // flags; the other bits of these words are never set and contain anything
-  h = Mix(h, AT(const unsigned, vob, 0x104) & 0x3FF);
-  h = Mix(h, (AT(const unsigned, vob, 0x108) & 3) | (AT(const unsigned, vob, 0x10C) & 15) << 4 | (AT(const unsigned, vob, 0x110) & 3) << 8 | (AT(const unsigned, vob, 0x114) & 0x7F) << 16);
-  range(0x118, 0x120);
+  h = Mix(h, AT(const unsigned, vob, kFlags) & 0x3FF);
+  h = Mix(h, (AT(const unsigned, vob, kFlags + 4) & 3) | (AT(const unsigned, vob, kFlags + 8) & 15) << 4 | (AT(const unsigned, vob, kFlags + 12) & 3) << 8 | (AT(const unsigned, vob, kFlags + 16) & ENG(0x7F, 0x1FF)) << 16);
+  range(ENG(0x118, 0xF8), ENG(0x120, 0x100));
   // a light changes its color while it is animated: +140 color, +158 position in the animation
   // +120 and +12C are its lists of ranges and colors { array, alloc, count }
   if (&c == kLight) {
-    for (unsigned list : { 0x120u, 0x12Cu }) {
+    for (unsigned list : { kLightData, kLightData + 0x0C }) {
       if (!twin) h = Mix(h, AT(const unsigned, vob, list));
       const unsigned n = AT(const unsigned, vob, list + 8);
       h = MixBytes(h, AT(const char* const, vob, list), n < 1000 ? n * 4 : 0);
     }
-    range(0x138, 0x140); range(0x144, 0x158); range(0x15C, 0x164);
-    h = Mix(h, AT(const unsigned, vob, 0x164) & 0x0001FF3F);
+    range(kLightData + 0x18, kLightData + 0x20); range(kLightData + 0x24, kLightData + 0x38); range(kLightData + 0x3C, kLightData + 0x44);
+    h = Mix(h, AT(const unsigned, vob, kLightData + 0x44) & ENG(0x0001FF3F, 0x0000FF3F));
   }
-  else range(0x120, c.size);
+  else range(ENG(0x120, 0x100), c.size);
   return h;
 }
 
 // Things that a kept object must not have: +04 references, +C0 AI, +C4 own matrix, +FC event manager, +E0 rigid body
 static bool Simple(const void* vob) {
-  if (AT(int, vob, 4) != 1 || AT(void*, vob, 0xC0) || AT(void*, vob, 0xC4) || AT(void*, vob, 0xE0) || AT(void*, vob, 0xFC)) return false;
-  void* visual = AT(void*, vob, 0xC8);
+  if (AT(int, vob, 4) != 1 || AT(void*, vob, ENG(0xC0, 0xB0)) || AT(void*, vob, ENG(0xC4, 0xB4)) || AT(void*, vob, ENG(0xE0, 0xC0)) || AT(void*, vob, ENG(0xFC, 0xDC))) return false;
+  void* visual = AT(void*, vob, ENG(0xC8, 0xB8));
   return !visual || ClassOf(visual) == kMesh;
 }
 
 // ---------------------------------------------------------------- data in the archive
+struct Chunk { const char* start; unsigned size, number; const KeepClass* cls; uint64_t hash; unsigned visualNumber; bool newVisual; };
+
+#if ENGINE_G1
+// The saves of Gothic I are another kind of archive (zCArchiverBinSafe), read from a file. Every value has its type in front of it:
+//   type (1 byte), for texts and raw data their length (2 bytes), value. Type 12h is the number of the name of the next value
+//   an object begins with a text "[name class version number]" and ends with a text "[]"
+// Numbers of names and objects differ between saves, so they are left out of the comparison. The order of the values does not.
+static const unsigned kObjects = 0x4C;
+static const char* ReadValue(const char* p, const char* end, unsigned char& type, const char*& value, unsigned& n) {
+  if (end - p < 3) return nullptr;
+  type = (unsigned char)*p++;
+  switch (type) {
+    case 0x01: case 0x09: case 0x10: n = *(const unsigned short*)p; p += 2; break;
+    case 0x02: case 0x03: case 0x06: case 0x08: case 0x11: case 0x12: n = 4; break;
+    case 0x04: n = 1; break;
+    case 0x05: n = 2; break;
+    case 0x07: n = 12; break;
+    default: return nullptr;
+  }
+  if ((unsigned)(end - p) < n) return nullptr;
+  value = p;
+  return p + n;
+}
+static bool ReadNumber(const char* text, unsigned n, unsigned& out) {
+  // the last word in front of the bracket
+  unsigned i = n - 1, digits = 0, unit = 1;
+  for (out = 0; i > 0 && text[i - 1] >= '0' && text[i - 1] <= '9' && digits < 9; i--, digits++, unit *= 10) out += (text[i - 1] - '0') * unit;
+  return digits > 0 && i > 0 && text[i - 1] == ' ';
+}
+
+static bool ReadChunk(void* arc, Chunk& c) {
+  const char* p = nullptr;
+  unsigned left = 0;
+  if (AT(unsigned, arc, 0) != 0x007D34D4 || AT(void*, arc, 0x30) || !ReadAhead(AT(void*, arc, 0x2C), &p, &left)) return false;
+  const char* end = p + (left < 4096 ? left : 4096), * value;
+  unsigned char type;
+  unsigned n;
+  c.start = p;
+  p = ReadValue(p, end, type, value, n);
+  if (!p || type != 1 || n < 12 || n > 100 || memcmp(value, "[% zCVob", 8) != 0 || !ReadNumber(value, n, c.number)) return false;
+  c.cls = nullptr;
+  for (const KeepClass& k : g_classes) if (n > k.length + 4 && memcmp(value + 3, k.name, k.length) == 0 && value[3 + k.length] == ' ') c.cls = &k;
+  if (!c.cls) return false;
+  // the class and its version
+  unsigned text = n;
+  while (value[text - 1] != ' ') text--;
+  uint64_t h = MixBytes(1099511628211ull, value, text);
+  c.newVisual = false;
+  c.visualNumber = 0;
+  for (int depth = 1; depth;) {
+    p = ReadValue(p, end, type, value, n);
+    if (!p) return false;
+    if (type == 0x12) continue;
+    if (type == 1 && n >= 2 && value[0] == '[' && value[n - 1] == ']') {
+      if (n == 2) { depth--; h = Mix(h, 0x5D); continue; }
+      depth++;
+      if (n > 8 && memcmp(value, "[visual ", 8) == 0 && !c.visualNumber && !c.newVisual) {
+        const char* cls = value + 8;
+        if (n > 24 && memcmp(cls, "zCProgMeshProto ", 16) == 0) c.newVisual = true;
+        else if (*cls == '%') { h = Mix(h, '%'); continue; }
+        else if (*cls != (char)0xA7) return false;
+        if (!ReadNumber(value, n, c.visualNumber)) return false;
+        h = Mix(h, 'v');
+        continue;
+      }
+      // other objects in it: only empty places are known
+      if (n < 6 || n > 60 || memcmp(value + n - 7, " % 0 0]", 7) != 0) return false;
+    }
+    h = MixBytes(Mix(h, type), value, n);
+  }
+  c.size = (unsigned)(p - c.start);
+  c.hash = h;
+  return true;
+}
+static void SkipBytes(void* arc, unsigned n) { ReadAhead_Skip(AT(void*, arc, 0x2C), n); }
+
+#else
 //   archiver: +24 in memory, +30 buffer, +3C binary, +50 objects by number { array, alloc, count }
 //   buffer: +08 data, +0C position in bytes, +10 position in bits
-struct Chunk { const char* start; unsigned size, number; const KeepClass* cls; uint64_t hash; unsigned visualNumber; bool newVisual; };
+static const unsigned kObjects = 0x50;
 
 static bool ReadChunk(void* arc, Chunk& c) {
   void* buf = AT(void*, arc, 0x30);
@@ -158,6 +236,13 @@ static bool ReadChunk(void* arc, Chunk& c) {
   return true;
 }
 
+static void SkipBytes(void* arc, unsigned n) {
+  void* buf = AT(void*, arc, 0x30);
+  AT(unsigned, buf, 0xC) += n;
+  AT(unsigned, buf, 0x10) = AT(unsigned, buf, 0xC) * 8;
+}
+#endif
+
 // ---------------------------------------------------------------- objects
 struct Known { uint64_t data; uint64_t print; };
 static std::unordered_map<void*, Known> g_known;         // created from a save or kept; print = 0: created in this load
@@ -186,15 +271,15 @@ static void Link(char* n, char* parent) {
   AT(char*, parent, 4) = n;
   if (next) AT(char*, next, 0xC) = n;
 }
-static void NameOut(void* world, void* vob) { if (AT(unsigned, vob, 0x1C)) ((void(__thiscall*)(void*, void*))0x00628100)(world, vob); }
-static void NameIn(void* world, void* vob) { if (AT(unsigned, vob, 0x1C)) ((void(__thiscall*)(void*, void*))0x00627FE0)(world, vob); }
+static void NameOut(void* world, void* vob) { if (AT(unsigned, vob, 0x1C)) ((void(__thiscall*)(void*, void*))ENG(0x00628100, 0x005F98A0))(world, vob); }
+static void NameIn(void* world, void* vob) { if (AT(unsigned, vob, 0x1C)) ((void(__thiscall*)(void*, void*))ENG(0x00627FE0, 0x005F9760))(world, vob); }
 
 static void CollectBelow(char* parent, void* world) {
   for (char* n = AT(char*, parent, 4); n;) {
     char* next = AT(char*, n, 8);
     void* vob = AT(void*, n, 0x10);
     if (AT(char*, n, 4)) CollectBelow(n, world);
-    else if (vob && AT(void*, vob, 0x24) == n && AT(void*, vob, 0xB8) == world) {
+    else if (vob && AT(void*, vob, 0x24) == n && AT(void*, vob, ENG(0xB8, 0xA8)) == world) {
       auto it = g_known.find(vob);
       const KeepClass* c = it == g_known.end() ? nullptr : KeepClassOf(vob);
       if (c && it->second.print && Simple(vob) && (Fingerprint(vob, *c) | 1) == it->second.print) {
@@ -210,7 +295,7 @@ static void CollectBelow(char* parent, void* world) {
 // The world stays, only its objects are about to be deleted
 void Keep_Collect(void* world) {
   Keep_Purge();
-  if (!Active() || !g_optOn[OPT_KeepObjects] || g_known.empty() || !FindClasses() || !ogame || ogame->GetGameWorld() != world || !TreeHasPolygons((char*)world + 0x1AC)) return;
+  if (!Active() || !g_optOn[OPT_KeepObjects] || g_known.empty() || !FindClasses() || !ogame || ogame->GetGameWorld() != world || !TreeHasPolygons((char*)world + ENG(0x1AC, 0x198))) return;
   g_world = world;
   g_pool.reserve(g_known.size());
   // +24 root of the object tree
@@ -227,7 +312,7 @@ void Keep_Purge() {
     NameIn(g_world, kv.second);
     S.keepPurged++;
     // oCWorld::RemoveVob
-    ((void(__thiscall*)(void*, void*))0x007800C0)(g_world, kv.second);
+    ((void(__thiscall*)(void*, void*))ENG(0x007800C0, 0x006D6EF0))(g_world, kv.second);
   }
   g_pool.clear();
 }
@@ -235,28 +320,27 @@ void Keep_Purge() {
 // The fast way for a kept object without children: what zCWorld::UnarcTraverseVobs, ReadObject and AddVobAsChild do for it.
 // Behind the data of an object is the number of its children.
 //   009A4370 objects so far; 009A4390 { array, alloc, count } the objects of this load, for PostLoad, which is empty for them
-void __fastcall Traverse_h(void*, void*, void*);
-auto Hook_Traverse = HOOK(0x00626570, &Traverse_h);
 
 static void* Take(void* arc, const Chunk& c, int refs) {
   auto it = g_pool.find(c.hash);
   if (it == g_pool.end()) return nullptr;
-  void** list = AT(void**, arc, 0x50);
-  const unsigned count = AT(unsigned, arc, 0x58);
-  void* vob = it->second, * visual = AT(void*, vob, 0xC8);
+  void** list = AT(void**, arc, kObjects);
+  const unsigned count = AT(unsigned, arc, kObjects + 8);
+  void* vob = it->second, * visual = AT(void*, vob, ENG(0xC8, 0xB8));
   if (ClassOf(vob) != c.cls->def || c.number >= count || list[c.number] || (c.newVisual && (!visual || c.visualNumber >= count || list[c.visualNumber]))) return nullptr;
   g_pool.erase(it);
   // like in the original, the list of objects holds a reference
   list[c.number] = vob;
   AT(int, vob, 4) += refs;
   if (c.newVisual) { list[c.visualNumber] = visual; AT(int, visual, 4)++; }
-  void* buf = AT(void*, arc, 0x30);
-  AT(unsigned, buf, 0xC) += c.size;
-  AT(unsigned, buf, 0x10) = AT(unsigned, buf, 0xC) * 8;
+  SkipBytes(arc, c.size);
   S.kept++;
   return vob;
 }
 
+#if !ENGINE_G1
+void __fastcall Traverse_h(void*, void*, void*);
+auto Hook_Traverse = HOOK(ENG(0x00626570, 0x005F7F40), &Traverse_h);
 void __fastcall Traverse_h(void* world, void* arc, void* parent) {
   Chunk c;
   // every eighth object moves the loading bar: that is left to the original
@@ -274,13 +358,14 @@ void __fastcall Traverse_h(void* world, void* arc, void* parent) {
   }
   Hook_Traverse(world, arc, parent);
 }
+#endif
 
 void* __fastcall ReadObject_h(void*, void*);
-auto Hook_ReadObject = HOOK(0x00526DF0, &ReadObject_h);
+auto Hook_ReadObject = HOOK(ENG(0x00526DF0, 0x0050FDD0), &ReadObject_h);
 void* __fastcall ReadObject_h(void* arc, void* object) {
   // only the objects of the tree, read by zCWorld::UnarcTraverseVobs
   Chunk c;
-  if (object || _ReturnAddress() != (void*)0x006266B0 || !Active() || !FindClasses() || !ReadChunk(arc, c)) return Hook_ReadObject(arc, object);
+  if (object || _ReturnAddress() != (void*)ENG(0x006266B0, 0x005F8072) || !Active() || !FindClasses() || !ReadChunk(arc, c)) return Hook_ReadObject(arc, object);
   if (g_optMode[OPT_KeepObjects] != 3) {
     // one reference for the list of objects and one for the caller
     if (void* vob = Take(arc, c, 2)) return g_given = vob;
@@ -301,7 +386,7 @@ void* __fastcall ReadObject_h(void* arc, void* object) {
 }
 
 void* __fastcall AddChild_h(void*, void*, void*, void*);
-auto Hook_AddChild = HOOK(0x0077FE30, &AddChild_h);
+auto Hook_AddChild = HOOK(ENG(0x0077FE30, 0x006D6CA0), &AddChild_h);
 void* __fastcall AddChild_h(void* world, void* edx, void* vob, void* parent) {
   if (!vob || vob != g_given) return Hook_AddChild(world, edx, vob, parent);
   g_given = nullptr;
@@ -319,7 +404,7 @@ static void Compare(void* made, void* old) {
   char text[300];
   int n = 0;
   for (unsigned i = 0x3C; i < c->size && n < 220; i += 4)
-    if ((i < 0x94 || i >= 0xB0) && (i < 0xE4 || i >= 0xF8) && AT(unsigned, made, i) != AT(unsigned, old, i)) n += sprintf(text + n, " +%X %08X/%08X", i, AT(unsigned, made, i), AT(unsigned, old, i));
+    if ((i < 0x94 || i >= ENG(0xB0, 0xA0)) && (i < ENG(0xE4, 0xC4) || i >= ENG(0xF8, 0xD8)) && AT(unsigned, made, i) != AT(unsigned, old, i)) n += sprintf(text + n, " +%X %08X/%08X", i, AT(unsigned, made, i), AT(unsigned, old, i));
   Diag::Log("!!! FastKeepObjects: a new %s differs from the kept one (new/kept):%s", c->name, n ? text : "");
 }
 
@@ -345,4 +430,4 @@ void Keep_WriteStats(FILE* f) {
   fprintf(f, "     objects kept: %ld of %ld, not in the save: %ld  compared: %ld BAD=%ld\n", S.kept, S.keepCollected, S.keepPurged, S.keepSame, S.keepBad);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

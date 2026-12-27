@@ -1,4 +1,4 @@
-// zFastSaveLoad - Union plugin for Gothic II Addon (2.6 fix), made for The Chronicles of Myrtana: Archolos.
+// zFastSaveLoad - Union plugin for Gothic II Addon (2.6 fix), made for The Chronicles of Myrtana: Archolos, and for Gothic I (1.08k_mod).
 // This file: settings, load/save sessions, call tree, metrics CSV, KeepResources, sampling profiler control.
 // Optimizations.cpp holds the replaced engine functions, Diag.cpp the log and crash reports,
 // SelfTest.cpp the scripted in-game test driver.
@@ -17,11 +17,11 @@
 #include "Common.h"
 #include "Diag.h"
 
-#define ZFSL_VERSION "1.6.0-g2a (" __DATE__ " " __TIME__ ")"
+#define ZFSL_VERSION "1.7.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
 
-HOOKSPACE(zFastSaveLoad_Main, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Main, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 
@@ -40,13 +40,23 @@ const char* const g_optKeys[OPT_COUNT] = { "KeepResources", "KeepResourcesOnChan
                                             "FastZoneSort", "FastBufferRead", "FastVarReset", "FastAniSearch", "FastWords", "FastNpcDelete", "FastRoutines",
                                             "FastBufferWrite", "FastLogSave", "FastNameCompare", "FastMeshLookup", "FastSaveCopy", "FastFireSave", "BackgroundSave",
                                             "FastLoadCopy", "FastMonitorLookup", "FastNearestWaypoint",
-                                            "FastSkip", "FastClassLookup", "FastSymbolLookup", "FastListRemove", "FastUpper", "FastKeepObjects", "FastFirstPicture", "FastConcat", "FastItemScripts", "FastScriptHooks" };
-const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrt";
+                                            "FastSkip", "FastClassLookup", "FastSymbolLookup", "FastListRemove", "FastUpper", "FastKeepObjects", "FastFirstPicture", "FastConcat", "FastItemScripts", "FastScriptHooks",
+                                            "FastAniInit", "FastWorldLists" };
+const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs";
 // Off by default: KeepResources (about 1 % faster F12, within the noise, for 13,800 held references), KeepResourcesOnChangeLevel
 // (no gain, more memory), FastWaypoints (KmLib.dll answers these lookups before us), FastFileWrite (3 writes per save).
-static const int g_optDefault[OPT_COUNT] = { 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+static const int g_optDefault[OPT_COUNT] = { 0, 0, ENG(0, 1), 1, 1, 1, ENG(0, 1), 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                            1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
+                                            1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                            1, 1 };
+// What the other engine does not have, or does not need. These options do not show up in Gothic.ini.
+bool OptSupported(int o) {
+  switch (o) {
+    case OPT_LightPolys: case OPT_RayTree: case OPT_FirstPicture: case OPT_ScriptHooks: case OPT_LogSave: case OPT_NpcDelete: return !ENGINE_G1;
+    case OPT_AniInit: case OPT_WorldLists: return ENGINE_G1;
+  }
+  return true;
+}
 int g_optMode[OPT_COUNT] = {};
 static int g_profLevel = 0;              // 0 = off, 1 = sampling profiler + per-vob call tree entries
 static int g_keepMinFreeMB = 1200;       // KeepResources is skipped when less address space than this is free
@@ -156,7 +166,7 @@ static bool SessionBegin(Kind kind, int slot, const char* what) {
   EnsureConfigured();
   FlushRow();
   bool abOn = (g_abCounter[kind]++ % 2) == 1;
-  for (int i = 0; i < OPT_COUNT; i++) g_optOn[i] = g_optMode[i] == 1 || g_optMode[i] == 3 || (g_optMode[i] == 2 && abOn);
+  for (int i = 0; i < OPT_COUNT; i++) g_optOn[i] = OptSupported(i) && (g_optMode[i] == 1 || g_optMode[i] == 3 || (g_optMode[i] == 2 && abOn));
   g_kind = kind; g_tree.clear(); g_stack.clear();
   g_row = Row{}; g_row.open = true; g_row.kind = kind; g_row.slot = slot; g_row.world = what; g_row.opts = OptString();
   g_row.privBefore = PrivateMB(); g_row.minFreeVA = FreeVA();
@@ -232,10 +242,10 @@ static void KeepResources(OptId opt) {
   TreeScope s("zFastSaveLoad::KeepResources");
   g_keptObjs.clear(); g_keptProtos.clear();
   zCClassDef* targets[] = {
-    (zCClassDef*)0x0099B2F8, // zCTexture
-    (zCClassDef*)0x00982B48, // zCProgMeshProto (+ zCMeshSoftSkin)
-    (zCClassDef*)0x008D8B38, // zCModelMeshLib
-    (zCClassDef*)0x0099ADC0, // zCSoundFX
+    (zCClassDef*)ENG(0x0099B2F8, 0x008CF110), // zCTexture
+    (zCClassDef*)ENG(0x00982B48, 0x008C5B48), // zCProgMeshProto (+ zCMeshSoftSkin)
+    (zCClassDef*)ENG(0x008D8B38, 0x00873CD8), // zCModelMeshLib
+    (zCClassDef*)ENG(0x0099ADC0, 0x008CEBD0), // zCSoundFX
   };
   auto* list = zCClassDef::classDefList;
   for (zCClassDef* base : targets)
@@ -282,7 +292,7 @@ static void ReleaseResources() {
 
 // Safety net: if the engine destroys an object without going through Release, forget it.
 void __cdecl ObjectDeleted_h(zCObject*, zCClassDef*);
-auto Hook_ObjectDeleted = HOOK(0x005AAFD0, &ObjectDeleted_h);
+auto Hook_ObjectDeleted = HOOK(ENG(0x005AAFD0, 0x0058B4A0), &ObjectDeleted_h);
 void __cdecl ObjectDeleted_h(zCObject* o, zCClassDef* d) {
   if (g_keeping) g_keptObjs.erase(o);
   Keep_Forget(o, d);
@@ -290,16 +300,17 @@ void __cdecl ObjectDeleted_h(zCObject* o, zCClassDef* d) {
 }
 
 void __fastcall ProtoDtor_h(zCModelPrototype*, void*);
-auto Hook_ProtoDtor = HOOK(0x00588A10, &ProtoDtor_h);
+auto Hook_ProtoDtor = HOOK(ENG(0x00588A10, 0x0056E240), &ProtoDtor_h);
 void __fastcall ProtoDtor_h(zCModelPrototype* p, void* edx) {
   if (g_keeping) g_keptProtos.erase(p);
   LoopOpts_ForgetModel(p);
+  Gothic1_ForgetModel();
   Hook_ProtoDtor(p, edx);
 }
 
 // ================================================================ session roots
 void __fastcall WriteSavegame_h(oCGame*, void*, int, int);
-auto Hook_WriteSavegame = HOOK(0x006C5250, &WriteSavegame_h);
+auto Hook_WriteSavegame = HOOK(ENG(0x006C5250, 0x0063AD80), &WriteSavegame_h);
 struct SaveJob { oCGame* game; int slot, globals; };
 
 // runs in the cloned process
@@ -311,8 +322,8 @@ static void WriteInClone(void* arg) {
   g_profLevel = 0;
   g_sessionName += " (in the background)";
   // no progress bar: +17C of the game, +C4 of the world
-  *(void**)((char*)j.game + 0x17C) = nullptr;
-  *(void**)((char*)j.game->GetGameWorld() + 0xC4) = nullptr;
+  *(void**)((char*)j.game + ENG(0x17C, 0x170)) = nullptr;
+  *(void**)((char*)j.game->GetGameWorld() + ENG(0xC4, 0xB0)) = nullptr;
   { TreeScope s("oCGame::WriteSavegame"); Hook_WriteSavegame(j.game, nullptr, j.slot, j.globals); }
   SessionEnd();
 }
@@ -321,7 +332,7 @@ void __fastcall CopyFromCurrent_h(void*, void*, int);
 static bool SaveInBackground(oCGame* self, int slot, int globals) {
   if (!g_optOn[OPT_BackSave] || !globals || !self->GetGameWorld()) return false;
   // what the original does first, with the same condition
-  if (slot >= *(int*)0x0082F2C8 && slot <= *(int*)0x0082F2D0) CopyFromCurrent_h(*(void**)((char*)self + 0x78), nullptr, slot);
+  if (slot >= *(int*)ENG(0x0082F2C8, 0x007D1220) && slot <= *(int*)ENG(0x0082F2D0, 0x007D1224)) CopyFromCurrent_h(*(void**)((char*)self + 0x78), nullptr, slot);
   SaveJob job{ self, slot, globals };
   TreeScope s("zFastSaveLoad::CloneProcess");
   return BackgroundSave_Start(slot, &WriteInClone, &job);
@@ -345,11 +356,11 @@ void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) 
 
 // CGameManager::Write_Savegame draws a frame for the picture of the save
 void __fastcall MenuSave_h(void*, void*, int);
-auto Hook_MenuSave = HOOK(0x0042A2D0, &MenuSave_h);
+auto Hook_MenuSave = HOOK(ENG(0x0042A2D0, 0x00428790), &MenuSave_h);
 void __fastcall MenuSave_h(void* self, void* edx, int slot) { SaveNotice_Hide(); Hook_MenuSave(self, edx, slot); }
 
 void __fastcall LoadSavegame_h(oCGame*, void*, int, int);
-auto Hook_LoadSavegame = HOOK(0x006C67D0, &LoadSavegame_h);
+auto Hook_LoadSavegame = HOOK(ENG(0x006C67D0, 0x0063C2A0), &LoadSavegame_h);
 void __fastcall LoadSavegame_h(oCGame* self, void* edx, int slot, int globals) {
   BackgroundSave_Wait();
   bool root = SessionBegin(K_LOAD, slot, "");
@@ -360,7 +371,7 @@ void __fastcall LoadSavegame_h(oCGame* self, void* edx, int slot, int globals) {
 }
 
 void __fastcall LoadGame_h(oCGame*, void*, int, const zSTRING&);
-auto Hook_LoadGame = HOOK(0x006C65A0, &LoadGame_h);
+auto Hook_LoadGame = HOOK(ENG(0x006C65A0, 0x0063C070), &LoadGame_h);
 void __fastcall LoadGame_h(oCGame* self, void* edx, int slot, const zSTRING& lvl) {
   BackgroundSave_Wait();
   bool root = SessionBegin(K_NEW, -1, Z(lvl));
@@ -369,7 +380,7 @@ void __fastcall LoadGame_h(oCGame* self, void* edx, int slot, const zSTRING& lvl
 }
 
 void __fastcall ChangeLevel_h(oCGame*, void*, const zSTRING&, const zSTRING&);
-auto Hook_ChangeLevel = HOOK(0x006C7290, &ChangeLevel_h);
+auto Hook_ChangeLevel = HOOK(ENG(0x006C7290, 0x0063CD60), &ChangeLevel_h);
 void __fastcall ChangeLevel_h(oCGame* self, void* edx, const zSTRING& lvl, const zSTRING& wp) {
   BackgroundSave_Wait();
   bool root = SessionBegin(K_LEVEL, -1, Z(lvl));
@@ -390,23 +401,23 @@ void __fastcall ChangeLevel_h(oCGame* self, void* edx, const zSTRING& lvl, const
   int __fastcall NAME##_h(void*, void*, T1); auto Hook_##NAME = HOOK(addr, &NAME##_h); \
   int __fastcall NAME##_h(void* self, void* edx, T1 a) { TreeScope s(label); return Hook_##NAME(self, edx, a); }
 
-TREE_V1(0x006C5120, PreSave,  "oCGame::PreSaveGameProcessing", int)
-TREE_V0(0x006C51C0, PostSave, "oCGame::PostSaveGameProcessing")
-TREE_V0(0x006C5ED0, ClearGameState, "oCGame::ClearGameState")
-TREE_V0(0x006C61D0, InitNpcAttitudes, "oCGame::InitNpcAttitudes")
-TREE_V0(0x006C62D0, CacheVisualsIn, "oCGame::CacheVisualsIn")
-TREE_V0(0x006C6530, CacheVisualsOut, "oCGame::CacheVisualsOut")
-TREE_V0(0x006C9A50, CompileWorld, "oCGame::CompileWorld")
-TREE_V0(0x006C02F0, WorldInit, "oCGame::WorldInit")
-TREE_V0(0x006C0D00, NpcInit, "oCGame::NpcInit")
+TREE_V1(ENG(0x006C5120, 0x0063AC50), PreSave,  "oCGame::PreSaveGameProcessing", int)
+TREE_V0(ENG(0x006C51C0, 0x0063ACF0), PostSave, "oCGame::PostSaveGameProcessing")
+TREE_V0(ENG(0x006C5ED0, 0x0063B9E0), ClearGameState, "oCGame::ClearGameState")
+TREE_V0(ENG(0x006C61D0, 0x0063BD00), InitNpcAttitudes, "oCGame::InitNpcAttitudes")
+TREE_V0(ENG(0x006C62D0, 0x0063BE00), CacheVisualsIn, "oCGame::CacheVisualsIn")
+TREE_V0(ENG(0x006C6530, 0x0063C000), CacheVisualsOut, "oCGame::CacheVisualsOut")
+TREE_V0(ENG(0x006C9A50, 0x0063EFD0), CompileWorld, "oCGame::CompileWorld")
+TREE_V0(ENG(0x006C02F0, 0x00636170), WorldInit, "oCGame::WorldInit")
+TREE_V0(ENG(0x006C0D00, 0x00636BF0), NpcInit, "oCGame::NpcInit")
 void __fastcall OpenSavescreen_h(void*, void*, bool);
-auto Hook_OpenSavescreen = HOOK(0x006C2250, &OpenSavescreen_h);
+auto Hook_OpenSavescreen = HOOK(ENG(0x006C2250, 0x00638080), &OpenSavescreen_h);
 void __fastcall OpenSavescreen_h(void* self, void* edx, bool a) { if (InClone()) return; TreeScope s("oCGame::OpenSavescreen"); Hook_OpenSavescreen(self, edx, a); }
 void __fastcall CloseSavescreen_h(void*, void*);
-auto Hook_CloseSavescreen = HOOK(0x006C2630, &CloseSavescreen_h);
+auto Hook_CloseSavescreen = HOOK(ENG(0x006C2630, 0x00638460), &CloseSavescreen_h);
 void __fastcall CloseSavescreen_h(void* self, void* edx) { if (InClone()) return; TreeScope s("oCGame::CloseSavescreen"); Hook_CloseSavescreen(self, edx); }
 void __fastcall CloseLoadscreen_h(void*, void*);
-auto Hook_CloseLoadscreen = HOOK(0x006C2BD0, &CloseLoadscreen_h);
+auto Hook_CloseLoadscreen = HOOK(ENG(0x006C2BD0, 0x00638A30), &CloseLoadscreen_h);
 void __fastcall CloseLoadscreen_h(void* self, void* edx) {
   if (g_loadSign == 1 && InSession()) return;
   TreeScope s("oCGame::CloseLoadscreen");
@@ -419,20 +430,20 @@ static int g_disposingWorld = 0;
     TreeScope s(label); \
     if (IsMainThread() && ogame && ogame->GetGameWorld() == self) Keep_WorldGone(); \
     g_disposingWorld++; Hook_##NAME(self, edx); g_disposingWorld--; }
-TREE_WORLD(0x00623D30, zDisposeWorld, "zCWorld::DisposeWorld")
-TREE_WORLD(0x00623C80, zDisposeStaticWorld, "zCWorld::DisposeStaticWorld")
-TREE_WORLD(0x00780D50, oDisposeWorld, "oCWorld::DisposeWorld")
+TREE_WORLD(ENG(0x00623D30, 0x005F5800), zDisposeWorld, "zCWorld::DisposeWorld")
+TREE_WORLD(ENG(0x00623C80, 0x005F5790), zDisposeStaticWorld, "zCWorld::DisposeStaticWorld")
+TREE_WORLD(ENG(0x00780D50, 0x006D7B10), oDisposeWorld, "oCWorld::DisposeWorld")
 void __fastcall oDisposeVobs_h(void*, void*);
-auto Hook_oDisposeVobs = HOOK(0x00780BD0, &oDisposeVobs_h);
+auto Hook_oDisposeVobs = HOOK(ENG(0x00780BD0, 0x006D7990), &oDisposeVobs_h);
 void __fastcall oDisposeVobs_h(void* self, void* edx) {
   TreeScope s("oCWorld::DisposeVobs");
   if (!g_disposingWorld) Keep_Collect(self);
   Hook_oDisposeVobs(self, edx);
 }
-TREE_V1(0x006269D0, zWorldUnarchive, "zCWorld::Unarchive", void*)
-TREE_V1(0x007B2200, WayNetUnarchive, "zCWayNet::Unarchive", void*)
+TREE_V1(ENG(0x006269D0, 0x005F8300), zWorldUnarchive, "zCWorld::Unarchive", void*)
+TREE_V1(ENG(0x007B2200, 0x00708530), WayNetUnarchive, "zCWayNet::Unarchive", void*)
 void __fastcall CopyFromCurrent_h(void*, void*, int);
-auto Hook_CopyFromCurrent = HOOK(0x004394C0, &CopyFromCurrent_h);
+auto Hook_CopyFromCurrent = HOOK(ENG(0x004394C0, 0x00435F70), &CopyFromCurrent_h);
 void __fastcall CopyFromCurrent_h(void* self, void* edx, int slot) {
   // the game did this before it cloned itself
   if (InClone()) return;
@@ -442,49 +453,49 @@ void __fastcall CopyFromCurrent_h(void* self, void* edx, int slot) {
   SaveOpts_CopyEnd();
 }
 void __fastcall CopyToCurrent_h(void*, void*, int);
-auto Hook_CopyToCurrent = HOOK(0x00439310, &CopyToCurrent_h);
+auto Hook_CopyToCurrent = HOOK(ENG(0x00439310, 0x00435DC0), &CopyToCurrent_h);
 void __fastcall CopyToCurrent_h(void* self, void* edx, int slot) {
   TreeScope s("oCSavegameManager::CopyToCurrent");
   LoadCopy_Begin();
   Hook_CopyToCurrent(self, edx, slot);
   LoadCopy_End();
 }
-TREE_V0(0x00439670, ClearCurrent, "oCSavegameManager::ClearCurrent")
-TREE_V1(0x004370F0, UpdateThumbPic, "oCSavegameInfo::UpdateThumbPic", void*)
-TREE_V0(0x00663640, LogArchive, "oCLogManager::Archive")
-TREE_I1(0x00796C40, SaveGlobalVars, "zCParser::SaveGlobalVars", void*)
+TREE_V0(ENG(0x00439670, 0x00436120), ClearCurrent, "oCSavegameManager::ClearCurrent")
+TREE_V1(ENG(0x004370F0, 0x00434100), UpdateThumbPic, "oCSavegameInfo::UpdateThumbPic", void*)
+TREE_V0(ENG(0x00663640, 0x0072E810), LogArchive, "oCLogManager::Archive")
+TREE_I1(ENG(0x00796C40, 0x006ED5C0), SaveGlobalVars, "zCParser::SaveGlobalVars", void*)
 // the scripts of the world look at their hooks: they have to find them as they left them
 void __fastcall ScriptInit_h(void*, void*);
-auto Hook_ScriptInit = HOOK(0x006C1F60, &ScriptInit_h);
+auto Hook_ScriptInit = HOOK(ENG(0x006C1F60, 0x00637E50), &ScriptInit_h);
 void __fastcall ScriptInit_h(void* self, void* edx) { ScriptHooks_Off(); TreeScope s("oCGame::CallScriptInit"); Hook_ScriptInit(self, edx); }
 void __fastcall ScriptStartup_h(void*, void*);
-auto Hook_ScriptStartup = HOOK(0x006C1C70, &ScriptStartup_h);
+auto Hook_ScriptStartup = HOOK(ENG(0x006C1C70, 0x00637C10), &ScriptStartup_h);
 void __fastcall ScriptStartup_h(void* self, void* edx) { ScriptHooks_Off(); TreeScope s("oCGame::CallScriptStartup"); Hook_ScriptStartup(self, edx); }
 int __fastcall LoadGlobalVars_h(void*, void*, void*);
-auto Hook_LoadGlobalVars = HOOK(0x00797170, &LoadGlobalVars_h);
+auto Hook_LoadGlobalVars = HOOK(ENG(0x00797170, 0x006ED8C0), &LoadGlobalVars_h);
 int __fastcall LoadGlobalVars_h(void* self, void* edx, void* file) {
   TreeScope s("zCParser::LoadGlobalVars");
   const int result = Hook_LoadGlobalVars(self, edx, file);
   ItemScripts_Forget();
   return result;
 }
-TREE_V1(0x00703240, InfoUnarchiveT, "oCInfoManager::Unarchive (dialog list)", void*)
+TREE_V1(ENG(0x00703240, 0x00665330), InfoUnarchiveT, "oCInfoManager::Unarchive (dialog list)", void*)
 
 void* __fastcall InfoCtorT_h(void*, void*, void*);
-auto Hook_InfoCtorT = HOOK(0x007023F0, &InfoCtorT_h);
+auto Hook_InfoCtorT = HOOK(ENG(0x007023F0, 0x00664520), &InfoCtorT_h);
 void* __fastcall InfoCtorT_h(void* self, void* edx, void* p) { TreeScope s("oCInfoManager constructor (dialog list)"); return Hook_InfoCtorT(self, edx, p); }
 
 void __fastcall SetAndWrite_h(void*, void*, int, void*);
-auto Hook_SetAndWrite = HOOK(0x004390E0, &SetAndWrite_h);
+auto Hook_SetAndWrite = HOOK(ENG(0x004390E0, 0x00435B90), &SetAndWrite_h);
 void __fastcall SetAndWrite_h(void* self, void* edx, int slot, void* info) { TreeScope s("oCSavegameManager::SetAndWriteSavegame"); Hook_SetAndWrite(self, edx, slot, info); }
 
 void __fastcall OpenLoadscreen_h(void*, void*, bool, zStrByVal);
-auto Hook_OpenLoadscreen = HOOK(0x006C2690, &OpenLoadscreen_h);
+auto Hook_OpenLoadscreen = HOOK(ENG(0x006C2690, 0x006384C0), &OpenLoadscreen_h);
 void __fastcall OpenLoadscreen_h(void* self, void* edx, bool b, zStrByVal s) {
   if (!g_loadSign && InSession()) g_loadSign = LoadNotice_Begin() ? 1 : 2;
   if (g_loadSign == 1 && InSession()) {
     // the called function owns its argument
-    ((void(__thiscall*)(void*))0x00401160)(&s);
+    ((void(__thiscall*)(void*))ENG(0x00401160, 0x00401260))(&s);
     return;
   }
   TreeScope sc("oCGame::OpenLoadscreen");
@@ -492,48 +503,48 @@ void __fastcall OpenLoadscreen_h(void* self, void* edx, bool b, zStrByVal s) {
 }
 
 void __fastcall oSaveWorld_h(void*, void*, const zSTRING&, int, int, int);
-auto Hook_oSaveWorld = HOOK(0x006C4EF0, &oSaveWorld_h);
+auto Hook_oSaveWorld = HOOK(ENG(0x006C4EF0, 0x0063AA20), &oSaveWorld_h);
 void __fastcall oSaveWorld_h(void* self, void* edx, const zSTRING& n, int m, int a, int b) { TreeScope s("oCGame::SaveWorld", Z(n)); Hook_oSaveWorld(self, edx, n, m, a, b); }
 
 int __fastcall zSaveWorld_h(void*, void*, const zSTRING&, int, int, int);
-auto Hook_zSaveWorld = HOOK(0x00627BB0, &zSaveWorld_h);
+auto Hook_zSaveWorld = HOOK(ENG(0x00627BB0, 0x005F9330), &zSaveWorld_h);
 int __fastcall zSaveWorld_h(void* self, void* edx, const zSTRING& n, int m, int a, int b) { TreeScope s("zCWorld::SaveWorld", Z(n)); return Hook_zSaveWorld(self, edx, n, m, a, b); }
 
 int __fastcall oLoadWorld_h(void*, void*, const zSTRING&, int);
-auto Hook_oLoadWorld = HOOK(0x006C4EA0, &oLoadWorld_h);
+auto Hook_oLoadWorld = HOOK(ENG(0x006C4EA0, 0x0063A9D0), &oLoadWorld_h);
 int __fastcall oLoadWorld_h(void* self, void* edx, const zSTRING& n, int m) { TreeScope s("oCGame::LoadWorld", Z(n)); return Hook_oLoadWorld(self, edx, n, m); }
 
 int __fastcall zLoadWorld_h(void*, void*, const zSTRING&, int);
-auto Hook_zLoadWorld = HOOK(0x006270D0, &zLoadWorld_h);
+auto Hook_zLoadWorld = HOOK(ENG(0x006270D0, 0x005F8A00), &zLoadWorld_h);
 int __fastcall zLoadWorld_h(void* self, void* edx, const zSTRING& n, int m) { LoadCopy_Join(); TreeScope s("zCWorld::LoadWorld", Z(n)); int r = Hook_zLoadWorld(self, edx, n, m); if (g_optMode[OPT_KeepObjects] != 3) Keep_Purge(); return r; }
 
 int __fastcall LoadBspTree_h(void*, void*, void*, int);
-auto Hook_LoadBspTree = HOOK(0x006262A0, &LoadBspTree_h);
+auto Hook_LoadBspTree = HOOK(ENG(0x006262A0, 0x005F7C40), &LoadBspTree_h);
 int __fastcall LoadBspTree_h(void* self, void* edx, void* file, int a) { TreeScope s("zCWorld::LoadBspTree"); return Hook_LoadBspTree(self, edx, file, a); }
 
 void __fastcall LoadWorldStartup_h(void*, void*, const zSTRING&);
-auto Hook_LoadWorldStartup = HOOK(0x006C9C10, &LoadWorldStartup_h);
+auto Hook_LoadWorldStartup = HOOK(ENG(0x006C9C10, 0x0063F190), &LoadWorldStartup_h);
 void __fastcall LoadWorldStartup_h(void* self, void* edx, const zSTRING& n) { TreeScope s("oCGame::LoadWorldStartup", Z(n)); Hook_LoadWorldStartup(self, edx, n); }
 
 void __fastcall LoadWorldStat_h(void*, void*, zStrByVal);
-auto Hook_LoadWorldStat = HOOK(0x006CA010, &LoadWorldStat_h);
+auto Hook_LoadWorldStat = HOOK(ENG(0x006CA010, 0x0063F590), &LoadWorldStat_h);
 void __fastcall LoadWorldStat_h(void* self, void* edx, zStrByVal n) { TreeScope s("oCGame::LoadWorldStat", Z(*(const zSTRING*)&n)); Hook_LoadWorldStat(self, edx, n); }
 
 void __fastcall LoadWorldDyn_h(void*, void*, const zSTRING&);
-auto Hook_LoadWorldDyn = HOOK(0x006CA280, &LoadWorldDyn_h);
+auto Hook_LoadWorldDyn = HOOK(ENG(0x006CA280, 0x0063F800), &LoadWorldDyn_h);
 void __fastcall LoadWorldDyn_h(void* self, void* edx, const zSTRING& n) { TreeScope s("oCGame::LoadWorldDyn", Z(n)); Hook_LoadWorldDyn(self, edx, n); }
 
 void __fastcall InitWorldSavegame_h(void*, void*, int&, zSTRING&);
-auto Hook_InitWorldSavegame = HOOK(0x006C9530, &InitWorldSavegame_h);
+auto Hook_InitWorldSavegame = HOOK(ENG(0x006C9530, 0x0063E910), &InitWorldSavegame_h);
 void __fastcall InitWorldSavegame_h(void* self, void* edx, int& a, zSTRING& n) { TreeScope s("oCGame::InitWorldSavegame"); Hook_InitWorldSavegame(self, edx, a, n); }
 
 void __fastcall EnterWorld_h(void*, void*, void*, int, const zSTRING&);
-auto Hook_EnterWorld = HOOK(0x006C96F0, &EnterWorld_h);
+auto Hook_EnterWorld = HOOK(ENG(0x006C96F0, 0x0063EAD0), &EnterWorld_h);
 void __fastcall EnterWorld_h(void* self, void* edx, void* npc, int a, const zSTRING& n) { TreeScope s("oCGame::EnterWorld"); Hook_EnterWorld(self, edx, npc, a, n); }
 
 // ================================================================ engine error messages (faults and fatals only)
 int __fastcall Report_h(void*, void*, int, int, const zSTRING&, signed char, unsigned, int, char*, char*);
-auto Hook_Report = HOOK(0x0044C8D0, &Report_h);
+auto Hook_Report = HOOK(ENG(0x0044C8D0, 0x00448250), &Report_h);
 int __fastcall Report_h(void* self, void* edx, int type, int id, const zSTRING& text, signed char level, unsigned flag, int line, char* file, char* func) {
   if (type >= zERR_TYPE_FAULT) {
     static volatile LONG logged = 0;
@@ -548,13 +559,14 @@ int __fastcall Report_h(void* self, void* edx, int type, int id, const zSTRING& 
 
 // ================================================================ frames
 void __fastcall Render_h(void*, void*);
-auto Hook_Render = HOOK(0x006C86A0, &Render_h);
+auto Hook_Render = HOOK(ENG(0x006C86A0, 0x0063DBE0), &Render_h);
 // After every load the game calculates the world for half a second (2.5 seconds without the patch of Archolos) and shows nothing:
 // oCGame::Render counts the time of its frames until it is over. FastFirstPicture keeps the first steps, in which NPCs near the
 // player are put into the world, and leaves out the waiting.
 //   game: +144 still waiting, +148 time so far in ms (float)
 static const int kWarmUpSteps = 1;
 static bool WarmUp(void* self, void* edx) {
+  if (ENGINE_G1) return false;
   int& waiting = *(int*)((char*)self + 0x144);
   if (!waiting || !g_optOn[OPT_FirstPicture]) return false;
   for (int i = 0; i < kWarmUpSteps && waiting; i++) Hook_Render(self, edx);
@@ -576,7 +588,7 @@ void __fastcall Render_h(void* self, void* edx) {
   BackgroundSave_OnFrame();
   if (!g_row.open || g_kind != K_NONE) { Hook_Render(self, edx); return; }
   WarmUp(self, edx);
-  if (g_loadedAt && !*(int*)((char*)self + 0x144)) {
+  if (g_loadedAt && !WorldIsWarmingUp(self)) {
     Diag::Log("first picture %.0f ms after the end of the load, %.0f ms after its beginning", Ms(Now() - g_loadedAt), Ms(Now() - g_loadedAt) + g_lastSessionMs);
     g_loadedAt = 0;
     Heap_SessionEnd();
@@ -596,7 +608,7 @@ void __fastcall Render_h(void* self, void* edx) {
 }
 
 int __fastcall MenuRun_h(void*, void*);
-auto Hook_MenuRun = HOOK(0x004DB9A0, &MenuRun_h);
+auto Hook_MenuRun = HOOK(ENG(0x004DB9A0, 0x004CEC30), &MenuRun_h);
 int __fastcall MenuRun_h(void* self, void* edx) {
   static bool first = true;
   EnsureConfigured();
@@ -630,7 +642,7 @@ static void EnsureConfigured() {
     g_soundCacheMB = ini("SoundCacheMB", 100);
     g_soundCacheMs = ini("SoundCacheMs", 600000);
     g_fixSkyCrash = ini("FixSkyCrash", 1) != 0;
-    for (int i = 0; i < OPT_COUNT; i++) { g_optMode[i] = ini(g_optKeys[i], g_optDefault[i]); g_optOn[i] = g_optMode[i] != 0; }
+    for (int i = 0; i < OPT_COUNT; i++) { g_optMode[i] = OptSupported(i) ? ini(g_optKeys[i], g_optDefault[i]) : 0; g_optOn[i] = g_optMode[i] != 0; }
   }
   Diag::Log("settings: %s, profiler %d, KeepResources needs %d MB free address space (%u MB free now)", OptString().c_str(), g_profLevel, g_keepMinFreeMB, FreeVA());
 }
@@ -655,7 +667,7 @@ static void Attach() {
   // zoptions does not exist yet: read the ini directly, so read-ahead already works while the game starts
   g_profLevel = GetPrivateProfileIntA("ZFASTSAVELOAD", "Profiler", 0, ini.c_str());
   for (int i = 0; i < OPT_COUNT; i++) {
-    g_optMode[i] = GetPrivateProfileIntA("ZFASTSAVELOAD", g_optKeys[i], g_optDefault[i], ini.c_str());
+    g_optMode[i] = OptSupported(i) ? GetPrivateProfileIntA("ZFASTSAVELOAD", g_optKeys[i], g_optDefault[i], ini.c_str()) : 0;
     g_optOn[i] = g_optMode[i] != 0;
   }
   SelfTest_Init();
@@ -672,13 +684,13 @@ void SelfTest_SetProfiler(int level) {
 int  Sessions() { return g_sessionCount; }
 void FinishRow() { FlushRow(); }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE
 
 BOOL WINAPI DllMain(HMODULE, DWORD reason, LPVOID) {
   if (reason == DLL_PROCESS_ATTACH) {
-    if (GetGameVersion() != Engine_G2A) return FALSE;
+    if (GetGameVersion() != OUR_ENGINE) return FALSE;
     if (!ZFSL_Active()) return TRUE;   // a zFastSaveLoad_dev.dll is installed next to us: stay inactive
-    Gothic_II_Addon::Attach();
+    GOTHIC_ENGINE::Attach();
   }
   return TRUE;
 }

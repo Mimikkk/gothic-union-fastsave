@@ -1,0 +1,282 @@
+# Gothic I: 100 loads, saves and level changes in a row, with dying, the inventory, and loads while a save is still being written
+opts 1
+load 1
+wait 20
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+load 1
+wait 8
+save 14
+wait 3
+load 14
+wait 8
+die
+wait 40
+load 14
+wait 8
+inventory
+wait 5
+save 13
+save 12
+wait 20
+level FREEMINE.ZEN X
+wait 10
+save 11
+wait 2
+level WORLD.ZEN X
+wait 10
+load 11
+wait 8
+save 10
+quit

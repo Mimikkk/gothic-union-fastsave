@@ -16,9 +16,9 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_LoadCopy, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_LoadCopy, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 static bool Active(OptId o) { return g_optOn[o] && InSession() && IsMainThread(); }
 
@@ -144,4 +144,4 @@ void LoadCopy_WriteStats(FILE* f) {
   fprintf(f, "     files copied by another thread: %ld, waited %.1f ms  monitor lookups: fast=%ld\n", S.copiesLater, S.copyWaitUs / 1000.0, S.devicesFast);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

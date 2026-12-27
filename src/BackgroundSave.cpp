@@ -20,9 +20,9 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Background, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Background, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 struct CloneInfo { ULONG length; HANDLE process, thread; DWORD processId, threadId; BYTE image[256]; };
 typedef LONG(NTAPI* CloneFn)(ULONG flags, void* processSecurity, void* threadSecurity, HANDLE debugPort, CloneInfo* info);
@@ -184,4 +184,4 @@ void BackgroundSave_OnFrame() {
   if (ended || GetTickCount() - g_started > kTimeout) Finish(!ended);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

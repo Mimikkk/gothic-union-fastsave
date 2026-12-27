@@ -1,0 +1,34 @@
+# Gothic I: the same save, loaded and saved again in the same frame. Slots 8 to 10: everything off. 11: on, 12: on and with kept
+# objects, 13: written in the background. 7: loaded with everything off from 12. Compare the files with: tools\engine same
+opts 0
+load 1
+wait 30
+load 1
+rawsave 8
+wait 30
+load 1
+rawsave 9
+wait 30
+load 1
+rawsave 10
+wait 30
+opts 1
+opt BackgroundSave 0
+load 1
+rawsave 11
+wait 30
+load 1
+rawsave 12
+wait 30
+opt BackgroundSave 1
+load 1
+rawsave 13
+wait 200
+opts 0
+load 12
+rawsave 7
+wait 30
+load 10
+rawsave 6
+wait 30
+quit

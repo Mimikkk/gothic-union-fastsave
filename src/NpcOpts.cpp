@@ -21,19 +21,19 @@
 #include "Common.h"
 #include "Diag.h"
 
-HOOKSPACE(zFastSaveLoad_Npc, GetGameVersion() == Engine_G2A && ZFSL_Active());
+HOOKSPACE(zFastSaveLoad_Npc, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
-namespace Gothic_II_Addon {
+namespace GOTHIC_ENGINE {
 
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
 
 static bool Active(OptId o) { return g_optOn[o] && InSession() && IsMainThread(); }
 
-static void EDelete(void* p) { ((void(__cdecl*)(void*))0x00565F60)(p); }
-static void* const kNodePool = (void*)0x008D83B4;       // the pool of all zCList nodes: { ?, data +4, next +8 }
-static char* NodeAlloc() { return ((char*(__thiscall*)(void*))0x005664E0)(kNodePool); }
-static void NodeFree(void* n) { ((void(__thiscall*)(void*, void*))0x00566680)(kNodePool, n); }
+static void EDelete(void* p) { ((void(__cdecl*)(void*))ENG(0x00565F60, 0x0054EBB0))(p); }
+static void* const kNodePool = (void*)ENG(0x008D83B4, 0x0087365C);       // the pool of all zCList nodes: { ?, data +4, next +8 }
+static char* NodeAlloc() { return ((char*(__thiscall*)(void*))ENG(0x005664E0, 0x0054F170))(kNodePool); }
+static void NodeFree(void* n) { ((void(__thiscall*)(void*, void*))ENG(0x00566680, 0x0054F320))(kNodePool, n); }
 
 // =====================================================================================================
 // FastNpcDelete - oCNpc::GetModel (0x00738720), called by oCNpc::CleanUp
@@ -47,13 +47,13 @@ static int g_disposing = 0;                             // inside oCWorld::Dispo
 
 static bool AskedByCleanUp(const unsigned char* caller) {
   static const unsigned char kmLib[] = { 0x85, 0xC0, 0x74, 0x09, 0xB8, 0x10, 0xE4, 0x72, 0x00 };   // if (model) call 0x72E410
-  return caller == (const unsigned char*)0x0072E4D7 || memcmp(caller, kmLib, sizeof(kmLib)) == 0;
+  return caller == (const unsigned char*)ENG(0x0072E4D7, 0xFFFFFFFF) || memcmp(caller, kmLib, sizeof(kmLib)) == 0;
 }
 
 void* __fastcall NpcModel_h(void*, void*);
-auto Hook_NpcModel = HOOK(0x00738720, &NpcModel_h);
+auto Hook_NpcModel = HOOK(ENG(0x00738720, 0x00695300), &NpcModel_h);
 void* __fastcall NpcModel_h(void* npc, void* edx) {
-  if (g_disposing && !AT(void*, npc, 0xC8) && Active(OPT_NpcDelete) && AT(int, npc, 0x780) > 0 && AskedByCleanUp((const unsigned char*)_ReturnAddress())) {
+  if (g_disposing && !AT(void*, npc, ENG(0xC8, 0xB8)) && Active(OPT_NpcDelete) && AT(int, npc, ENG(0x780, 0x7C0)) > 0 && AskedByCleanUp((const unsigned char*)_ReturnAddress())) {
     static char dummy[0x400];                           // CleanUp writes a 0 to +124
     S.npcAsleep++;
     return dummy;
@@ -75,18 +75,18 @@ static bool g_listedReady = false;
 static int Listed(void* world, void* vob) {
   int r = 0;
   for (int i = 0; i < 2; i++)
-    for (char* n = AT(char*, AT(char*, world, i ? 0x6288 : 0x6280), 8); n; n = AT(char*, n, 8)) if (AT(void*, n, 4) == vob) { r |= 1 << i; break; }
+    for (char* n = AT(char*, AT(char*, world, i ? ENG(0x6288, 0x6270) : ENG(0x6280, 0x6268)), 8); n; n = AT(char*, n, 8)) if (AT(void*, n, 4) == vob) { r |= 1 << i; break; }
   return r;
 }
 
 void __fastcall InsertInLists_h(void*, void*);
-auto Hook_InsertInLists = HOOK(0x007808B0, &InsertInLists_h);
+auto Hook_InsertInLists = HOOK(ENG(0x007808B0, 0x006D7670), &InsertInLists_h);
 void __fastcall InsertInLists_h(void* world, void* vob) {
   if (IsMainThread()) ListNotes_Add(world, vob);
-  if (!g_disposing || !vob || !Active(OPT_NpcDelete) || !AT(void*, AT(char*, world, 0x6284), 8)) { g_listedReady = false; Hook_InsertInLists(world, vob); return; }
+  if (!g_disposing || !vob || !Active(OPT_NpcDelete) || !AT(void*, AT(char*, world, ENG(0x6284, 0x626C)), 8)) { g_listedReady = false; Hook_InsertInLists(world, vob); return; }
   if (!g_listedReady) {
     g_listedReady = true; g_listed.clear(); g_listed.reserve(30000);
-    for (int i = 0; i < 2; i++) for (char* n = AT(char*, AT(char*, world, i ? 0x6288 : 0x6280), 8); n; n = AT(char*, n, 8)) g_listed[AT(void*, n, 4)] |= 1 << i;
+    for (int i = 0; i < 2; i++) for (char* n = AT(char*, AT(char*, world, i ? ENG(0x6288, 0x6270) : ENG(0x6280, 0x6268)), 8); n; n = AT(char*, n, 8)) g_listed[AT(void*, n, 4)] |= 1 << i;
   }
   auto it = g_listed.find(vob);
   int in = it == g_listed.end() ? 0 : it->second;
@@ -101,7 +101,7 @@ void __fastcall InsertInLists_h(void* world, void* vob) {
 }
 
 void __fastcall RemoveFromListsN_h(void*, void*);
-auto Hook_RemoveFromListsN = HOOK(0x00780990, &RemoveFromListsN_h);
+auto Hook_RemoveFromListsN = HOOK(ENG(0x00780990, 0x006D7750), &RemoveFromListsN_h);
 void __fastcall RemoveFromListsN_h(void* world, void* vob) {
   Hook_RemoveFromListsN(world, vob);
   if (g_listedReady && IsMainThread()) g_listed.erase(vob);
@@ -146,11 +146,16 @@ static void Link(RNode* n, RNode* after) {
 static RNode* AfterKey(int k) { int p = KeyAtOrBefore(k); return p < 0 ? &R.head : R.last[p]; }
 
 static bool BuildShadow(char* man) {
-  static const unsigned char sort[] = { 0x53, 0x55, 0x56, 0x8B, 0xE9, 0x57, 0xB9, 0xB4, 0x83, 0x8D, 0x00 }, less[] = { 0x8B, 0x54, 0x24, 0x04, 0x8B, 0x02, 0x56, 0x8B, 0x74, 0x24, 0x0C };
+#if ENGINE_G1
+  static const unsigned char sort[] = { 0x53, 0x55, 0x56, 0x57, 0x68, 0x3A, 0x02, 0x00, 0x00 };
+#else
+  static const unsigned char sort[] = { 0x53, 0x55, 0x56, 0x8B, 0xE9, 0x57, 0xB9, 0xB4, 0x83, 0x8D, 0x00 };
+#endif
+  static const unsigned char less[] = { 0x8B, 0x54, 0x24, 0x04, 0x8B, 0x02, 0x56, 0x8B, 0x74, 0x24, 0x0C };
   R.ready = true; R.usable = false; R.man = man;
   R.nodes.clear(); R.npcs.clear(); memset(R.used, 0, sizeof(R.used));
   R.head = { man + 0x20, nullptr, nullptr, nullptr, -1 };
-  if (AT(unsigned, man, 0x20) != 0x00774600 || memcmp((void*)0x007770E0, sort, sizeof(sort)) != 0 || memcmp((void*)0x00774600, less, sizeof(less)) != 0) return false;
+  if (AT(unsigned, man, 0x20) != ENG(0x00774600, 0x006CC8A0) || memcmp((void*)ENG(0x007770E0, 0x006CF0B0), sort, sizeof(sort)) != 0 || memcmp((void*)ENG(0x00774600, 0x006CC8A0), less, sizeof(less)) != 0) return false;
   RNode* tail = &R.head;
   for (char* n = AT(char*, man, 0x28); n; n = AT(char*, n, 8)) {
     char* e = AT(char*, n, 4); int k = e ? KeyOf(e) : -1;
@@ -236,7 +241,7 @@ static void ForgetBox(void* npc) {                      // verify: the original 
 }
 
 void __fastcall RemoveWayBoxes_h(void*, void*, void*);
-auto Hook_RemoveWayBoxes = HOOK(0x00776850, &RemoveWayBoxes_h);
+auto Hook_RemoveWayBoxes = HOOK(ENG(0x00776850, 0x006CE7A0), &RemoveWayBoxes_h);
 void __fastcall RemoveWayBoxes_h(void* man, void* edx, void* npc) {
   if (!Active(OPT_Routines) || !HaveBoxes((char*)man)) { Hook_RemoveWayBoxes(man, edx, npc); return; }
   if (g_optMode[OPT_Routines] == 3) { Hook_RemoveWayBoxes(man, edx, npc); ForgetBox(npc); SameBoxes("RemoveWayBoxes"); return; }
@@ -245,7 +250,7 @@ void __fastcall RemoveWayBoxes_h(void* man, void* edx, void* npc) {
 
 // ---------------------------------------------------------------- entries
 void __fastcall RtnInsert_h(void*, void*, void*, void*);
-auto Hook_RtnInsert = HOOK(0x00775000, &RtnInsert_h);
+auto Hook_RtnInsert = HOOK(ENG(0x00775000, 0x006CD1C0), &RtnInsert_h);
 void __fastcall RtnInsert_h(void* man, void* edx, void* npc, void* entry) {
   int key;
   if (!npc || !entry || !HaveShadow((char*)man)) { Hook_RtnInsert(man, edx, npc, entry); return; }
@@ -280,13 +285,13 @@ static void Forget(RNode* r) {                          // removes a node from t
 
 static bool CurrentNode(char*& cur) {                   // first entry that has not started yet, or the first one if all have
   if (!ogame) return false;
-  void* timer = ((void*(__thiscall*)(void*))0x006C2C80)(ogame);          // oCGame::GetWorldTimer
+  void* timer = ((void*(__thiscall*)(void*))ENG(0x006C2C80, 0x00638AD0))(ogame);          // oCGame::GetWorldTimer
   if (!timer) return false;
   typedef int(__thiscall* LaterFn)(void*, int, int);
   static unsigned time = 0; static int from = -1;       // the same time gives the same border
   if (from < 0 || time != AT(unsigned, timer, 0)) {
     time = AT(unsigned, timer, 0);
-    for (from = 0; from < kKeys && ((LaterFn)0x00781110)(timer, from / 60, from % 60); from++) {}   // oCWorldTimer::IsLater
+    for (from = 0; from < kKeys && ((LaterFn)ENG(0x00781110, 0x006D7E60))(timer, from / 60, from % 60); from++) {}   // oCWorldTimer::IsLater
   }
   int k = KeyAtOrAfter(from);
   RNode* r = k < 0 ? R.head.next : AfterKey(k - 1)->next;
@@ -295,7 +300,7 @@ static bool CurrentNode(char*& cur) {                   // first entry that has 
 }
 
 void __fastcall RemoveRoutine_h(void*, void*, void*);
-auto Hook_RemoveRoutine = HOOK(0x00775EF0, &RemoveRoutine_h);
+auto Hook_RemoveRoutine = HOOK(ENG(0x00775EF0, 0x006CE0C0), &RemoveRoutine_h);
 void __fastcall RemoveRoutine_h(void* man, void* edx, void* npc) {
   if (!HaveShadow((char*)man)) { Hook_RemoveRoutine(man, edx, npc); return; }
   bool boxes = HaveBoxes((char*)man), check = g_optMode[OPT_Routines] == 3;
@@ -316,7 +321,7 @@ void __fastcall RemoveRoutine_h(void* man, void* edx, void* npc) {
       AT(char*, r->prev->node, 8) = next; AT(char*, node, 8) = nullptr;
       Forget(r);
       NodeFree(node);
-      ((void(__thiscall*)(void*))0x007744A0)(entry);    // oCRtnEntry::~oCRtnEntry
+      ((void(__thiscall*)(void*))ENG(0x007744A0, 0x006CC740))(entry);    // oCRtnEntry::~oCRtnEntry
       EDelete(entry);
     }
     R.npcs.erase(it);
@@ -354,27 +359,29 @@ struct OwnList {
 };
 
 int __fastcall FindRoutine_h(void*, void*, void*, void*, void*);
-auto Hook_FindRoutine = HOOK(0x00775580, &FindRoutine_h);
+auto Hook_FindRoutine = HOOK(ENG(0x00775580, 0x006CD720), &FindRoutine_h);
 int __fastcall FindRoutine_h(void* man, void* edx, void* npc, void* now, void* next) { OwnList own(man, npc); return Hook_FindRoutine(man, edx, npc, now, next); }
 
 void __fastcall CreateWayBoxes_h(void*, void*, void*);
-auto Hook_CreateWayBoxes = HOOK(0x00776960, &CreateWayBoxes_h);
+auto Hook_CreateWayBoxes = HOOK(ENG(0x00776960, 0x006CE8B0), &CreateWayBoxes_h);
 void __fastcall CreateWayBoxes_h(void* man, void* edx, void* npc) { B.ready = false; OwnList own(man, npc); Hook_CreateWayBoxes(man, edx, npc); }
 
 // ---------------------------------------------------------------- everything else that changes the list
 #define DROP1(addr, NAME) \
   void __fastcall NAME##_h(void*, void*, void*); auto Hook_##NAME = HOOK(addr, &NAME##_h); \
   void __fastcall NAME##_h(void* man, void* edx, void* a) { if (IsMainThread()) { DropShadow(); B.ready = false; } Hook_##NAME(man, edx, a); if (IsMainThread()) DropShadow(); }
-DROP1(0x00775E70, RtnRemoveEntry)
-DROP1(0x00776330, RtnRemoveOverlay)
+DROP1(ENG(0x00775E70, 0x006CE040), RtnRemoveEntry)
+DROP1(ENG(0x00776330, 0x006CE250), RtnRemoveOverlay)
+#if !ENGINE_G1
 DROP1(0x00776080, RtnCheckConsistency)
+#endif
 void __fastcall ReadRoutine_h(void*, void*, void*, void*);
-auto Hook_ReadRoutine = HOOK(0x00775BD0, &ReadRoutine_h);
+auto Hook_ReadRoutine = HOOK(ENG(0x00775BD0, 0x006CDD70), &ReadRoutine_h);
 void __fastcall ReadRoutine_h(void* man, void* edx, void* arc, void* npc) { if (IsMainThread()) { DropShadow(); B.ready = false; } Hook_ReadRoutine(man, edx, arc, npc); if (IsMainThread()) DropShadow(); }
 
 // =====================================================================================================
 void __fastcall DisposeVobsN_h(void*, void*);
-auto Hook_DisposeVobsN = HOOK(0x00780BD0, &DisposeVobsN_h);
+auto Hook_DisposeVobsN = HOOK(ENG(0x00780BD0, 0x006D7990), &DisposeVobsN_h);
 void __fastcall DisposeVobsN_h(void* world, void* edx) {
   ListNotes_Clear();
   bool m = IsMainThread();
@@ -389,4 +396,4 @@ void NpcOpts_WriteStats(FILE* f) {
   fprintf(f, "     deleted NPCs left asleep: %ld, their items: %ld BAD=%ld  routines: fast=%ld shadow lists=%ld BAD=%ld\n", S.npcAsleep, S.npcItems, S.npcBad, S.rtnFast, S.rtnBuilds, S.rtnBad);
 }
 
-} // namespace Gothic_II_Addon
+} // namespace GOTHIC_ENGINE

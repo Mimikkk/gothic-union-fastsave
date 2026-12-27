@@ -1,0 +1,14 @@
+opts 1
+load 1
+wait 200
+load 1
+wait 30
+load 1
+wait 30
+load 1
+wait 30
+load 1
+wait 150
+save 14
+wait 700
+quit
