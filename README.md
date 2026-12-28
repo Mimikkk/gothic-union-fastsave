@@ -6,16 +6,16 @@ Faster loading and saving for *Gothic I*, *Gothic II: Night of the Raven* and *T
 
 | | Gothic I | Gothic II | Archolos |
 |---|---|---|---|
-| Load from the menu | 0.79 → **0.31 s** | 1.2 → **0.58 s** | 6.9 → **1.4 s** |
+| Load from the menu | 0.79 → **0.31 s** | 1.7 → **0.58 s** | 6.9 → **1.4 s** |
 | Reload, or after dying | 0.67 → **0.15 s** | 1.3 → **0.54 s** | 3.9 → **0.7 s** |
 
 Version 1.8.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an NVMe SSD (Lexar NM1090). Loading now mostly depends on the disk and the processor, so it can be slower on weaker PCs. An earlier version on a laptop (i5-12500H), with other saves:
 
-| | Gothic I | Archolos |
-|---|---|---|
-| Load from the menu | 1.2 → **0.45 s** | 10.0 → **2.3 s** |
-| Reload, or after dying | 1.0 → **0.25 s** | 7.5 → **1.6 s** |
-| Game stands still while saving | 0.65 → **0.03 - 0.05 s** | 0.7 - 1.0 → **0.05 - 0.14 s** |
+| | Gothic I | Gothic II | Archolos |
+|---|---|---|---|
+| Load from the menu | 1.2 → **0.45 s** | 3.0 → **0.68 s** | 10.0 → **2.3 s** |
+| Reload, or after dying | 1.0 → **0.25 s** | 2.2 → **0.64 s** | 7.5 → **1.6 s** |
+| Game stands still while saving | 0.65 → **0.03 - 0.05 s** | not measured | 0.7 - 1.0 → **0.05 - 0.14 s** |
 
 - Saves are written in the background.
 - A small ring in the corner instead of the loading screen.

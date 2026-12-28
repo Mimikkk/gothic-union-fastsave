@@ -8,10 +8,12 @@ them, in Gothic II and Archolos, only until the end of the load, so the real dif
 |---|---|---|
 | Gothic I, from the main menu (one run) | 0.79 s | 0.31 s |
 | Gothic I, the same save again (median) | 0.67 s | 0.15 s |
-| Gothic II, from the main menu (one run) | 1.2 s | 0.58 s |
+| Gothic II, from the main menu (without: measured by the author; one test run gave 1.2 s) | 1.7 s | 0.58 s |
 | Gothic II, the same save again (median) | 1.3 s | 0.54 s |
 | Archolos, from the main menu (one run) | 6.9 s | 1.4 s |
 | Archolos, the same save again (median) | 3.9 s | 0.7 s |
+
+Gothic II on a laptop (i5-12500H), measured by the author: from the main menu 3.0 s without and 0.68 s with, the same save again 2.2 s and 0.64 s.
 
 ## Earlier versions
 
