@@ -9,7 +9,7 @@ Faster loading and saving for *Gothic I*, *Gothic II: Night of the Raven* and *T
 | Load from the menu | 0.79 → **0.31 s** | 1.2 → **0.58 s** | 6.9 → **1.4 s** |
 | Reload, or after dying | 0.67 → **0.15 s** | 1.3 → **0.54 s** | 3.9 → **0.7 s** |
 
-Version 1.8.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an NVMe SSD (Lexar NM1090). Loading now mostly depends on the disk, so it can be slower on weaker PCs. An earlier version on a laptop (i5-12500H), with other saves:
+Version 1.8.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an NVMe SSD (Lexar NM1090). Loading now mostly depends on the disk and the processor, so it can be slower on weaker PCs. An earlier version on a laptop (i5-12500H), with other saves:
 
 | | Gothic I | Archolos |
 |---|---|---|
