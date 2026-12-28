@@ -126,6 +126,11 @@ namespace GOTHIC_ENGINE {
   bool SaveNotice_Polish();                // the game is installed in Polish
   zCView* SaveNotice_View();
 
+  // DeathLoad.cpp
+  extern bool g_deathLoad;
+  void DeathLoad_OnFrame();                // may load a save
+  void DeathLoad_TestKey(int key);
+
   // LoadNotice.cpp
   extern bool g_loadNotice;
   bool LoadNotice_Begin();                 // true = do not show the loading screen

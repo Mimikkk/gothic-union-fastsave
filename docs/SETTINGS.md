@@ -46,6 +46,7 @@
 | `FastSymbolLookup` (V) | 1 | Script symbols by name, also while playing |
 | `FastUpper` (V) | 1 | Capital letters, 16 at a time |
 | `LoadNotice` | 1 | No loading screen: the last picture stays, with a turning ring and "Loading...", then "Loaded". In exclusive full screen the normal loading screen is used |
+| `DeathLoad` | 1 | After dying: space loads the newest save, right arrow shows the one before it, left arrow goes back to the newest |
 | `FastFirstPicture` | 1 | After a load the game calculated half a second of the world without showing it. Now it only takes the first steps |
 | `FastKeepObjects` (V) | 1 | A reload in the same world keeps 53,000 decorations, lights and spots that are the same in the save |
 | `FastConcat` (V) | 1 | Texts are put together with one request for memory |

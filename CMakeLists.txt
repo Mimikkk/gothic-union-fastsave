@@ -13,7 +13,7 @@ set(GOTHIC_API_${ENGINE} ON CACHE BOOL "" FORCE)
 add_subdirectory(deps/union-api)
 add_subdirectory(deps/gothic-api)
 
-add_library(zFastSaveLoad SHARED src/Plugin.cpp src/Optimizations.cpp src/WorldOpts.cpp src/LoopOpts.cpp src/NpcOpts.cpp src/SaveOpts.cpp src/TextOpts.cpp src/KeepVobs.cpp src/ItemScripts.cpp src/ScriptHooks.cpp src/WorldCache.cpp src/BackgroundSave.cpp src/SaveNotice.cpp src/SignFont.cpp src/LoadNotice.cpp src/LoadCopy.cpp src/Stutter.cpp src/Heap.cpp src/Diag.cpp src/Fixes.cpp src/Gothic1.cpp src/SelfTest.cpp src/Sampler.cpp)
+add_library(zFastSaveLoad SHARED src/Plugin.cpp src/Optimizations.cpp src/WorldOpts.cpp src/LoopOpts.cpp src/NpcOpts.cpp src/SaveOpts.cpp src/TextOpts.cpp src/KeepVobs.cpp src/ItemScripts.cpp src/ScriptHooks.cpp src/WorldCache.cpp src/BackgroundSave.cpp src/SaveNotice.cpp src/SignFont.cpp src/LoadNotice.cpp src/DeathLoad.cpp src/LoadCopy.cpp src/Stutter.cpp src/Heap.cpp src/Diag.cpp src/Fixes.cpp src/Gothic1.cpp src/SelfTest.cpp src/Sampler.cpp)
 if(ENGINE STREQUAL "G1")
   target_compile_definitions(zFastSaveLoad PRIVATE ZFSL_G1)
 endif()
