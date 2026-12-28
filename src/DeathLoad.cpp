@@ -22,12 +22,9 @@ namespace GOTHIC_ENGINE {
 
 bool g_deathLoad = true;
 
-static const DWORD kAfterDeath = 1200, kFadeIn = 500;
-
 struct Save { int slot = 0; long long when = 0; std::string line; };
 static std::vector<Save> g_saves;
 static size_t g_chosen = 0;
-static DWORD g_diedAt = 0;
 static bool g_dead = false;
 static zCView* g_deathView = nullptr;
 static int g_testKey = 0;
@@ -96,7 +93,7 @@ static bool Pressed(int key) {
 }
 
 // one line that looks like the signs for loading and saving: "Load - time - name >". The arrows are only there when they lead somewhere
-static void Show(DWORD age) {
+static void Show() {
   if (!g_deathView && screen) {
     g_deathView = new zCView(0, 0, 8192, 8192);
     g_deathView->SetFont(kSignFontName);
@@ -105,8 +102,8 @@ static void Show(DWORD age) {
   if (!g_deathView) return;
   g_deathView->ClrPrintwin();
   zSTRING text(((SaveNotice_Polish() ? "Wczytaj - " : "Load - ") + g_saves[g_chosen].line).c_str()), older(">"), newest("<"), gap("  ");
-  const int alpha = age < kFadeIn ? (int)(255 * age / kFadeIn) : 255, y = 6600;
-  g_deathView->SetFontColor(zCOLOR(255, 225, 170, (unsigned char)alpha));
+  const int y = 6600;
+  g_deathView->SetFontColor(zCOLOR(255, 225, 170, 255));
   // the text stays in the middle, whatever arrows there are
   g_deathView->SetFont(kSignFontName);
   const int wide = g_deathView->FontSize(text), x = 4096 - wide / 2, space = g_deathView->FontSize(gap), middle = y + g_deathView->FontY() / 2;
@@ -127,11 +124,8 @@ void DeathLoad_OnFrame() {
     g_dead = false;
     return;
   }
-  const DWORD now = GetTickCount();
-  if (!g_dead) { g_dead = true; g_diedAt = now; g_saves.clear(); return; }
-  if (now - g_diedAt < kAfterDeath) return;
-  static DWORD listed = 0;
-  if (listed != g_diedAt) { listed = g_diedAt; ReadList(); }
+  // at once: whoever has died wants to go on
+  if (!g_dead) { g_dead = true; ReadList(); }
   if (g_saves.empty()) return;
   // the game may have opened its menu
   if (zCMenu::GetActive()) { if (g_deathView) g_deathView->ClrPrintwin(); return; }
@@ -146,7 +140,7 @@ void DeathLoad_OnFrame() {
     gameMan->Read_Savegame(s.slot);
     return;
   }
-  Show(now - g_diedAt - kAfterDeath);
+  Show();
 }
 
 } // namespace GOTHIC_ENGINE
