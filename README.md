@@ -4,17 +4,24 @@ Faster loading and saving for *Gothic I*, *Gothic II: Night of the Raven* and *T
 
 [![Loading without the plugin (left) and with it (right)](docs/demo.webp)](docs/demo.mp4)
 
-| On one laptop (i5-12500H) | Archolos | Gothic I |
+| | Gothic I | Gothic II | Archolos |
+|---|---|---|---|
+| Load from the menu | 0.79 → **0.31 s** | 1.2 → **0.58 s** | 6.9 → **1.4 s** |
+| Reload, or after dying | 0.67 → **0.15 s** | 1.3 → **0.54 s** | 3.9 → **0.7 s** |
+
+Version 1.8.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an NVMe SSD (Lexar NM1090). Loading now mostly depends on the disk, so it can be slower on weaker PCs. An earlier version on a laptop (i5-12500H), with other saves:
+
+| | Gothic I | Archolos |
 |---|---|---|
-| Load from the menu | 10.0 → **2.3 s** | 1.2 → **0.45 s** |
-| Reload, or after dying | 7.5 → **1.6 s** | 1.0 → **0.25 s** |
-| Game stands still while saving | 0.7 - 1.0 → **0.05 - 0.14 s** | 0.65 → **0.03 - 0.05 s** |
+| Load from the menu | 1.2 → **0.45 s** | 10.0 → **2.3 s** |
+| Reload, or after dying | 1.0 → **0.25 s** | 7.5 → **1.6 s** |
+| Game stands still while saving | 0.65 → **0.03 - 0.05 s** | 0.7 - 1.0 → **0.05 - 0.14 s** |
 
 - Saves are written in the background.
 - A small ring in the corner instead of the loading screen.
 - After dying, **space** loads the newest save. The arrows choose an older one.
 
-Gothic II works too, but was not measured. [All measurements](docs/MEASUREMENTS.md)
+[All measurements](docs/MEASUREMENTS.md)
 
 ## Install
 
