@@ -9,6 +9,7 @@
 //   level WORLD.ZEN WP       level change, like a oCTriggerChangeLevel would do
 //   wait N                   N rendered frames
 //   die                      kills the player, like losing a fight (then load again: the usual way to play)
+//   key NAME                 space, right or left for DeathLoad, as if it was pressed
 //   inventory                opens and closes the inventory (its small world is disposed of when it closes)
 //   stutter N                sets StutterLogMs
 //   beam WP                  moves the player to a waypoint: loads what is around it
@@ -175,6 +176,7 @@ static void RunCommands() {
   else if (c.op == "save") gameMan->Write_Savegame(atoi(c.a.c_str()));
   else if (c.op == "level") { g_levelFrom = Sessions(); ogame->TriggerChangeLevel(zSTRING(c.a.c_str()), zSTRING(c.b.c_str())); }
   else if (c.op == "die") { if (oCNpc::player) { oCNpc::player->SetAttribute(NPC_ATR_HITPOINTS, 0); oCNpc::player->DoDie(nullptr); } }
+  else if (c.op == "key") DeathLoad_TestKey(c.a == "space" ? VK_SPACE : c.a == "right" ? VK_RIGHT : VK_LEFT);
   else if (c.op == "inventory") { if (oCNpc::player) { oCNpc::player->OpenInventory(ENG(0, )); oCNpc::player->CloseInventory(); } }
   else if (c.op == "beam") { if (oCNpc::player) oCNpc::player->BeamTo(zSTRING(c.a.c_str())); }
   else if (c.op == "waypoints") {

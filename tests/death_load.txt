@@ -1,0 +1,23 @@
+# after dying: older, older, back to the newest, load it; then die again and load the third save
+load 7
+wait 120
+die
+wait 400
+key right
+wait 60
+key right
+wait 60
+key left
+wait 60
+key space
+wait 200
+die
+wait 400
+key right
+wait 5
+key right
+wait 100
+key space
+wait 200
+log done
+quit

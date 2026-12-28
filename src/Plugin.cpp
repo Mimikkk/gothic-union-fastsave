@@ -17,7 +17,7 @@
 #include "Common.h"
 #include "Diag.h"
 
-#define ZFSL_VERSION "1.7.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
+#define ZFSL_VERSION "1.8.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
 
 HOOKSPACE(zFastSaveLoad_Main, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
@@ -585,6 +585,7 @@ void __fastcall Render_h(void* self, void* edx) {
   Stutter_OnFrame(g_sessionCount);
   SoundCache_OnFrame();
   SaveNotice_OnFrame();
+  DeathLoad_OnFrame();
   BackgroundSave_OnFrame();
   if (!g_row.open || g_kind != K_NONE) { Hook_Render(self, edx); return; }
   WarmUp(self, edx);
@@ -637,6 +638,7 @@ static void EnsureConfigured() {
     g_lowMemoryMB = ini("LowMemoryWarningMB", 250);
     g_stutterMs = ini("StutterLogMs", 0);
     g_saveNotice = ini("SaveNotice", 1) != 0;
+    g_deathLoad = ini("DeathLoad", 1) != 0;
     g_worldCacheFile = ini("WorldCacheFile", 1) != 0;
     g_loadNotice = ini("LoadNotice", 1) != 0;
     g_soundCacheMB = ini("SoundCacheMB", 100);
