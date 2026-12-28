@@ -1,6 +1,21 @@
 # Results
 
-All numbers are from Archolos. Measured on 2026-12-21 with one mid-game mainland save. The PC was busy with other programs, so single loads can take
+Version 1.8.0, measured on 2026-12-28 on a desktop PC (Ryzen 9 9950X3D, 64 GB RAM, Radeon RX 7900 XTX, NVMe SSD Lexar NM1090), one save for
+each game. "Without" is the same build with all options off. With the options on the time goes until the first picture of the world; without
+them, in Gothic II and Archolos, only until the end of the load, so the real difference is a little larger there.
+
+| | Without | With |
+|---|---|---|
+| Gothic I, from the main menu (one run) | 0.79 s | 0.31 s |
+| Gothic I, the same save again (median) | 0.67 s | 0.15 s |
+| Gothic II, from the main menu (one run) | 1.2 s | 0.58 s |
+| Gothic II, the same save again (median) | 1.3 s | 0.54 s |
+| Archolos, from the main menu (one run) | 6.9 s | 1.4 s |
+| Archolos, the same save again (median) | 3.9 s | 0.7 s |
+
+## Earlier versions
+
+All numbers below are from Archolos. Measured on 2026-12-21 with one mid-game mainland save. The PC was busy with other programs, so single loads can take
 twice as long:
 
 | | Options off | Options on |
