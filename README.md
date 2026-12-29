@@ -17,7 +17,7 @@ Version 1.9.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an N
 | Reload, or after dying | 1.0 → **0.25 s** | 2.2 → **0.64 s** | 7.5 → **1.6 s** |
 | Game stands still while saving, with `SaveWhilePlaying` | 0.65 → **0.03 - 0.05 s** | not measured | 0.7 - 1.0 → **0.05 - 0.14 s** |
 
-- The game goes on when the save is complete, after about 0.05 to 0.25 seconds. If you want, it saves while you play.
+- The game goes on when the save is complete, after about 0.05 to 0.25 seconds. If you want, it saves while you play (`SaveWhilePlaying`).
 - The save that was in the slot before stays on the disk, and comes back if the game crashes or the power fails while it saves.
 - Gothic II and Archolos: Quickload and older saves of the same map keep the world and only put back what changed. Quickload then takes 0.1 - 0.2 s on a Ryzen 5 5600.
 - A small ring in the corner instead of the loading screen.
@@ -39,6 +39,8 @@ To uninstall, delete `zFastSaveLoad.dll` and `zFastSaveLoad.d` in `System\Autoru
 
 ## Good to know
 
+- Update from 1.8.0 or older: if saving in the background failed there and you loaded at that moment, the save lost some of its files. Archolos then shows `BR_OpenFile ... SCRPTSAVE.SAV`. To repair such a save, copy `SCRPTSAVE.SAV`, `SAVEINFO.SAV`, `THUMB.SAV` and, if it is there, `TRIGGERS.SAV` from the nearest older save of the same game into its folder.
+- Works with DirectX 11 (GD3D11) and DXVK. With GD3D11 the first picture after a load from the menu comes a little later, because it reads its textures from the disk.
 - Tested on one PC, with more than 100 loads, saves and level changes in a row in Archolos and in Gothic I. Keep an older save in another slot anyway.
 - In 2 of about 80 early test runs the game got stuck while closing. The cause is unknown.
 - Still slow? Look at the `renderer:` lines in the log. An old GD3D11 made reloads four times slower for [one player](https://github.com/Mimikkk/gothic-union-fastsave/issues/1).

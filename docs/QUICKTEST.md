@@ -52,7 +52,7 @@ Each scenario has a moment to save, and something that is played before every lo
 What the two games without the plugin do not agree on is chance and does not count. A few more differences have a rule with its reason in
 `tool\Rules.cs`. A test never passes when the plugin was not in the game, when its options were off, or when none of them did anything.
 
-There are also tests for savegames that were replaced, a full disk, a clone of `BackgroundSave` that dies, also with a load right after it (`clone-dies`),
+There are also tests for savegames that were replaced, a full disk, a clone of `SaveWhilePlaying` that dies, also with a load right after it (`clone-dies`),
 the first load after the start with and without the file of `WorldCacheFile`, savegames loaded in turn, thirty saves in the background right after a load,
 and the memory over twenty loads.
 
