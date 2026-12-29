@@ -186,7 +186,32 @@ bool writeAll(const Files& now) {
     for (const char* name : {"OTHER.SAV", "SAVEHDR.SAV", "SAVEINFO.SAV", "THUMB.SAV", "WORLD.SAV", "SAVEDAT.SAV"}) game(name);
     return seen && Slots::Complete(folder, needed) && Slots::Retire(folder);
 }
+// FastKeepWorld: the game writes only its small files. Another thread writes the others and settles the slot, as in keepworld\writing.cpp.
+bool keepsWorld;
+Result saveKept(const Files& now) {
+    const std::string folder = slot();
+    if (!Slots::Protect(folder)) return Refused;
+    const auto game = [&](const char* name) {   // nobody looks at the result
+        fake::game = true;
+        DWORD done = 0;
+        const HANDLE h = fake::createFile((folder + "\\" + name).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (h != INVALID_HANDLE_VALUE) fake::writeFile(h, now.at(name).data(), DWORD(now.at(name).size()), &done, nullptr), fake::closeHandle(h);
+        fake::game = false;
+    };
+    const auto ours = [&](const char* name) { return Slots::Store(folder + "\\" + name, now.at(name).data(), unsigned(now.at(name).size())); };
+    game("SAVEHDR.SAV");
+    bool ok = ours("WORLD.SAV");
+    game("SAVEINFO.SAV");
+    game("THUMB.SAV");
+    ok = ours("SAVEDAT.SAV") && ok;
+    unsigned copies = 0;
+    ok = Slots::CopyRest(root + "\\current", folder, needed, copies) && ok;
+    ok = ok && Slots::Complete(folder, needed) && Slots::Retire(folder);
+    if (!ok) Slots::BringBack(folder);
+    return ok ? Written : Failed;
+}
 Result save(const Files& now) {
+    if (keepsWorld) return saveKept(now);
     if (!Slots::Protect(slot())) return Refused;
     if (writeAll(now) || !Slots::Unfinished(slot())) return Written;
     Slots::Renew(slot());
@@ -265,12 +290,32 @@ void reset(int stopAt = 0, bool power = false, int failFrom = 0, int failTo = 0)
     fake::dirty.clear();
 }
 
+// Another savegame in the slot looks different, the same one does not.
+void looks(const std::string& folder) {
+    const Start s{"looks"};
+    const std::vector<std::string> known = { "SAVEHDR.SAV", "SAVEDAT.SAV", "WORLD.SAV" };
+    put(folder, {{"WORLD.SAV", "one"}, {"SAVEDAT.SAV", "two"}, {"SAVEHDR.SAV", "three"}, {"THUMB.SAV", "four"}});
+    for (const std::string& name : known) mark(folder, 100, name.c_str());
+    const auto first = Slots::Look(folder, known);
+    mark(folder, 50, "THUMB.SAV");   // plugins write the picture and the name later
+    if (Slots::Look(folder, known) != first) wrong(s, "nothing happens", "it looks different");
+    for (const std::string& name : known) {
+        const auto before = Slots::Look(folder, known);
+        mark(folder, 40, name.c_str());
+        if (Slots::Look(folder, known) == before) wrong(s, name, "written again, but it looks the same");
+    }
+    remove(folder);
+}
+
 int main(int count, char** args) {
     if (count < 2) return 2;
     const bool quick = count > 2;   // without a second interruption
     root = std::string(args[1]) + "\\slots";
     CreateDirectoryA(args[1], nullptr);
-    for (const Start& s : starts) {
+    looks(std::string(args[1]) + "\\looks");
+    for (int k = 0; k < 2 * int(std::size(starts)); ++k) {
+        const Start& s = starts[k / 2];
+        keepsWorld = k % 2;
         prepare(s);
         reset();
         const Result plain = save(fresh);
@@ -281,7 +326,7 @@ int main(int count, char** args) {
             settled(s, "nothing happens", plain);
             if (get(slot()) != fresh) wrong(s, "nothing happens", "the new savegame is not there");
         }
-        std::printf("%s: %d calls\n", s.name, steps);
+        std::printf("%s%s: %d calls\n", s.name, keepsWorld ? ", the world is kept" : "", steps);
 
         // The next start of the game alone, stopped or with a call that fails.
         for (int kind = 0; s.left && kind < 4; ++kind)   // closed, power off, one call fails, all fail

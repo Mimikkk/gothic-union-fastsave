@@ -166,6 +166,28 @@ bool Store(const std::string& path, const void* data, unsigned size) {
   return CloseHandle(file) && ok;
 }
 
+bool CopyRest(const std::string& from, const std::string& folder, const std::vector<std::string>& files, unsigned& copies) {
+  bool ok = true;
+  const bool read = Files(from, [&](const WIN32_FIND_DATAA& f) {
+    bool leave = (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || IsMarker(f.cFileName);
+    for (const std::string& name : files) leave = leave || !_stricmp(f.cFileName, name.c_str());   // Complete has to miss them
+    if (leave) return true;
+    const std::string to = folder + '\\' + f.cFileName;
+    bool copied = false;
+    DWORD error = 0;
+    Stubborn([&] {
+      copied = CopyFileA((from + '\\' + f.cFileName).c_str(), to.c_str(), TRUE) != 0;
+      const bool again = !copied && Held();
+      error = GetLastError();
+      return !again || Exists(to);   // a second try must not take the half of a first one for a file of this save
+    }, 8);
+    if (copied) copies++;
+    else if (error != ERROR_FILE_EXISTS) SetLastError(error), ok = Fail("a copy");
+    return true;
+  });
+  return ok && (read || !Exists(from) || Fail("the folder of the game"));
+}
+
 bool Complete(const std::string& folder, const std::vector<std::string>& files) {
   return Stubborn([&] {
     size_t count = 0;
@@ -203,6 +225,18 @@ bool Retire(const std::string& folder) {
   if (Exists(previous)) RemoveFolder(previous);
   if (Stubborn([&] { return MoveFileA(old.c_str(), previous.c_str()); })) DeleteFileA((previous + kFinished).c_str());
   return true;
+}
+
+std::vector<unsigned long long> Look(const std::string& folder, const std::vector<std::string>& files) {
+  std::vector<unsigned long long> seen;
+  for (const std::string& name : files) {
+    WIN32_FIND_DATAA f{};
+    HANDLE found = FindFirstFileA((folder + '\\' + name).c_str(), &f);
+    if (found != INVALID_HANDLE_VALUE) FindClose(found);
+    seen.push_back((unsigned long long)f.nFileSizeHigh << 32 | f.nFileSizeLow);
+    seen.push_back(TimeOf(f));
+  }
+  return seen;
 }
 
 std::vector<Left> Repair(const std::string& saves) {
