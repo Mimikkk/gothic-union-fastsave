@@ -14,7 +14,7 @@ namespace GOTHIC_ENGINE {
                OPT_Skip, OPT_ClassLookup, OPT_SymbolLookup, OPT_ListRemove, OPT_Upper, OPT_KeepObjects, OPT_FirstPicture, OPT_Concat, OPT_ItemScripts, OPT_ScriptHooks,
                OPT_AniInit, OPT_WorldLists,
 #if !ENGINE_G1
-               OPT_KeepPrevious,
+               OPT_KeepPrevious, OPT_KeepWorld,
 #endif
                OPT_COUNT };
   extern const char* const g_optKeys[OPT_COUNT];
