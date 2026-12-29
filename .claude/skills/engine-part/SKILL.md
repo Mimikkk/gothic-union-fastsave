@@ -39,7 +39,7 @@ A `Part` (`common.hpp`) saves work around that: `fires`, `ways`, `globals`, `tal
 - So where both work on one function, `keepworld\` runs first and then calls the hook of the option.
 - A function that both have to watch gets **one** hook, which tells both: `ObjectDeleted_h` and `ClearCurrent_h` in `Plugin.cpp`.
 - A check whether a function is still the engine's sees our own hooks as well. `Diag::BeforeHook` has the bytes from before them, `beneath()` uses it.
-- **In the clone** of `BackgroundSave` there is one thread and no window. `KeepWorld_EnterClone` switches everything off there. A save that `keepworld\`
+- **In the clone** of `SaveWhilePlaying` there is one thread and no window. `KeepWorld_EnterClone` switches everything off there. A save that `keepworld\`
   writes needs no clone.
 - `FastRoutines`, `FastListRemove` and `FastVarReset` remember what is in the lists of the world. Whoever cuts a list short puts a `ListsCutShort` around it.
 

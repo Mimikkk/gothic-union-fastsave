@@ -10,7 +10,7 @@ What looks like a bug of the plugin and is none, and what a scenario has to avoi
 - **The first start with D3D12** builds shaders for minutes. That is no hang.
 - **D3D12 needs a GD3D11 of 22 December 2026 or newer.** Older ones can crash in the sky while the game saves, without the plugin as well.
 - **A change to the map you are on** (`level` in a script) can crash at `0x64BA2A` in the first picture of GD3D11, also with `opts 0`. Go to another map first.
-- **A save is not on the disk when the game goes on.** `BackgroundSave` writes it with a clone of the process. Wait for `save slot N was written in the background`
+- **With `SaveWhilePlaying=1` a save is not on the disk when the game goes on.** A clone of the process or another thread writes it. Wait for `save slot N was written in the background`
   in the log before you look at the files.
 - **`!!! BackgroundSave: the save of slot N hung`**: the clone stood still for 30 seconds, and the game saved again by itself. Seen once in about 440 saves, on 1.8.0, and
   not again in thirty tries (`quicktest check after-loads`), so the reason is not known. `hang-clone.dmp` next to the log shows where it stood. The second save

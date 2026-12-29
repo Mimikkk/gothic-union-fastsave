@@ -21,6 +21,9 @@ namespace QuickTest
     /// <summary>The older savegame stays on the disk until the new one is complete.</summary>
     public static bool KeepsPrevious(string plugin) => Has(plugin, "previous-");
 
+    /// <summary>The option for a save that goes on while somebody plays. It was called BackgroundSave until 1.8.0, and was on by default.</summary>
+    public static string WhilePlaying(string plugin) => Has(plugin, "SaveWhilePlaying\0") ? "SaveWhilePlaying" : "BackgroundSave";
+
     static bool Has(string plugin, string text) => plugin != null && Encoding.GetEncoding(28591).GetString(File.ReadAllBytes(plugin)).Contains(text);
 
     static readonly string[] Names = { "?g_optKeys@", "?g_optLetters@", "?g_optMode@", "?g_optOn@" };

@@ -9,7 +9,8 @@ namespace QuickTest
   /// <summary>What does not fit into the chain of a scenario.</summary>
   sealed partial class Check
   {
-    public static readonly Dictionary<string, Action<Check>> Others = new Dictionary<string, Action<Check>> { ["no-save"] = c => c.NoSave(), ["console-save"] = c => c.ConsoleSave(), ["told"] = c => c.Told(), ["triggers"] = c => c.Triggers(), ["damage"] = c => c.Damage(), ["clone-dies"] = c => c.CloneDies(), ["first"] = c => c.First1(), ["first-checked"] = c => c.FirstChecked(), ["turns"] = c => c.Turns(), ["far"] = c => c.Far(), ["after-loads"] = c => c.AfterLoads(), ["twenty"] = c => c.Twenty() };
+    public static readonly Dictionary<string, Action<Check>> Others = new Dictionary<string, Action<Check>> { ["no-save"] = c => c.NoSave(), ["console-save"] = c => c.ConsoleSave(), ["told"] = c => c.Told(), ["triggers"] = c => c.Triggers(), ["damage"] = c => c.Damage(), ["clone-dies"] = c => c.CloneDies(), ["first"] = c => c.First1(), ["first-checked"] = c => c.FirstChecked(), ["turns"] = c => c.Turns(), ["far"] = c => c.Far(), ["after-loads"] = c => c.AfterLoads(), ["twenty"] = c => c.Twenty(),
+      ["previous-plain"] = c => c.PreviousPlain(), ["previous-clone"] = c => c.PreviousClone(), ["previous-power"] = c => c.PreviousPower(), ["previous-disk"] = c => c.PreviousDisk(), ["previous-held"] = c => c.PreviousHeld(), ["previous-maps"] = c => c.PreviousMaps(), ["previous-many"] = c => c.PreviousMany(), ["previous-own"] = c => c.PreviousOwn(), ["previous-times"] = c => c.PreviousTimes(), ["previous-off"] = c => c.PreviousOff() };
     public static readonly string[] QuickOthers = { "no-save", "damage", "clone-dies" };
     static readonly string[] OnlyQuickload = { "triggers", "first-checked" };
 
