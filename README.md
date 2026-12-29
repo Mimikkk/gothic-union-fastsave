@@ -18,6 +18,8 @@ Version 1.8.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an N
 | Game stands still while saving | 0.65 → **0.03 - 0.05 s** | not measured | 0.7 - 1.0 → **0.05 - 0.14 s** |
 
 - Saves are written in the background.
+- Gothic II and Archolos: the save that was in the slot before stays on the disk, and comes back if the game crashes or the power fails while it saves.
+- Gothic II and Archolos: Quickload and older saves of the same map keep the world and only put back what changed. Quickload then takes 0.1 - 0.2 s on a Ryzen 5 5600.
 - A small ring in the corner instead of the loading screen.
 - After dying, **space** loads the newest save. The arrows choose an older one.
 
@@ -54,4 +56,4 @@ powershell -ExecutionPolicy Bypass -File tools\dev.ps1
 
 This builds the plugin and copies it into Archolos (`$Archolos` in `tools\common.ps1`). For another game set `$env:GOTHIC_DIR` to its folder.
 
-More: [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).
+More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).

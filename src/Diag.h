@@ -25,6 +25,7 @@ namespace Diag {
   unsigned LargestFreeBlockMB();         // walks the address space: some milliseconds at most
 
   void NoteHook(unsigned addr);          // remembers what was at the address before we hook it
+  const unsigned char* BeforeHook(unsigned addr);   // these 5 bytes, null if it is not ours
   void ReportHooks();                    // logs hooks that are missing or shared with another module
 
   typedef void (*PutFn)(const char* fmt, ...);

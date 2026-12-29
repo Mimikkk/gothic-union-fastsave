@@ -18,6 +18,8 @@
 #include <cstdio>
 #include <vector>
 #include "Common.h"
+#include "PreviousSave.h"
+#include "KeepWorld.h"
 #include "Diag.h"
 
 HOOKSPACE(zFastSaveLoad_Background, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
@@ -78,6 +80,14 @@ static void RestoreShared() {
   if (g_sharedCopy.empty() || !VirtualQuery(g_shared, &m, sizeof(m)) || m.State != MEM_FREE) return;
   if (VirtualAlloc(g_shared, g_sharedCopy.size(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == g_shared) memcpy(g_shared, g_sharedCopy.data(), g_sharedCopy.size());
 }
+
+#if !ENGINE_G1
+// zCVertexBufferManager::ReleaseVertexBuffer. A save puts equal items together and deletes the ones that are left over, and their models
+// belong to the graphics device. The clone has none and would crash
+int __fastcall ReleaseBuffer_h(void*, void*, zCVertexBuffer*);
+static auto Hook_ReleaseBuffer = (Diag::NoteHook(0x005FC970), Union::CreateHook((void*)0x005FC970, &ReleaseBuffer_h, Union::HookType::Hook_Detours));
+int __fastcall ReleaseBuffer_h(void* self, void* edx, zCVertexBuffer* buffer) { return g_isClone ? 1 : Hook_ReleaseBuffer(self, edx, buffer); }
+#endif
 
 // Scripts of the game run machine code from normal memory. The game is allowed to, but this permission is not inherited.
 static void AllowScriptCode() {
@@ -143,7 +153,7 @@ bool BackgroundSave_Start(int slot, void (*work)(void*), void* arg) {
     RestoreShared();
     AllowScriptCode();
     Diag::EnterClone();
-    bool ok = Run(work, arg);
+    bool ok = Run(work, arg) && PreviousSave_EndClone();
     Terminate()(GetCurrentProcess(), ok ? kDone : kFailed);
   }
   if (status < 0) {
@@ -165,7 +175,7 @@ static void Finish(bool hung) {
   GetExitCodeProcess(g_process, &code);
   CloseHandle(g_process);
   g_process = nullptr;
-  if (code == kDone) { SaveNotice_Done(); Diag::Log("save slot %d was written in the background, done after %lu ms", g_slot, ms); return; }
+  if (PreviousSave_CloneDone(code == kDone)) { SaveNotice_Done(); Diag::Log("save slot %d was written in the background, done after %lu ms", g_slot, ms); return; }
   Diag::Log("!!! BackgroundSave: the save of slot %d %s (exit code %lX after %lu ms), saving again in the normal way", g_slot, hung ? "hung" : "failed", code, ms);
   if (g_note && g_note->text[0]) Diag::Log("    %s", g_note->text);
   if (g_saveAgain) g_saveAgain(g_slot);
@@ -173,12 +183,18 @@ static void Finish(bool hung) {
 
 // before anything reads or changes the save folders
 void BackgroundSave_Wait() {
-  if (!g_process || g_isClone) return;
+  KeepWorld_Wait();
+  if (!g_process || g_isClone) { PreviousSave_Wait(); return; }
+  if (PreviousSave_GameDone()) g_started = GetTickCount();
   DWORD waited = GetTickCount() - g_started, left = waited < kTimeout ? kTimeout - waited : 0;
   Finish(WaitForSingleObject(g_process, left) != WAIT_OBJECT_0);
+  PreviousSave_Wait();
 }
 
 void BackgroundSave_OnFrame() {
+  // the menu may have stood open for longer than kTimeout, and the clone waits for the game
+  if (PreviousSave_GameDone()) g_started = GetTickCount();
+  PreviousSave_OnFrame();
   if (!g_process) return;
   bool ended = WaitForSingleObject(g_process, 0) == WAIT_OBJECT_0;
   if (ended || GetTickCount() - g_started > kTimeout) Finish(!ended);

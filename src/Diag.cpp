@@ -378,6 +378,14 @@ void NoteHook(unsigned addr) {
   h.addr = addr; memcpy(h.before, (const void*)addr, 5);
 }
 
+#if !ENGINE_G1
+// some functions have two hooks of ours: the first one saw what was there before us
+const unsigned char* BeforeHook(unsigned addr) {
+  for (int i = 0; i < g_hookCount; i++) if (g_hooks[i].addr == addr) return g_hooks[i].before;
+  return nullptr;
+}
+#endif
+
 static const char* JumpOwner(const uint8_t* code, uintptr_t addr) {
   if (code[0] != 0xE9) return nullptr;
   int32_t rel; memcpy(&rel, code + 1, 4);

@@ -112,6 +112,10 @@ static uint64_t Fingerprint(const void* vob, const KeepClass& c, bool twin = fal
     }
     range(kLightData + 0x18, kLightData + 0x20); range(kLightData + 0x24, kLightData + 0x38); range(kLightData + 0x3C, kLightData + 0x44);
     h = Mix(h, AT(const unsigned, vob, kLightData + 0x44) & ENG(0x0001FF3F, 0x0000FF3F));
+#if !ENGINE_G1
+    // without a list of colors nothing animates it, so another color comes from a script or a plugin and must not stay
+    if (AT(const unsigned, vob, kLightData + 0x14) < 2) h = Mix(h, AT(const unsigned, vob, kLightData + 0x20));
+#endif
   }
   else range(ENG(0x120, 0x100), c.size);
   return h;
@@ -202,18 +206,24 @@ static bool ReadChunk(void* arc, Chunk& c) {
 static void SkipBytes(void* arc, unsigned n) { ReadAhead_Skip(AT(void*, arc, 0x2C), n); }
 
 #else
-//   archiver: +24 in memory, +30 buffer, +3C binary, +50 objects by number { array, alloc, count }
+//   archiver: +24 in memory, +2C file, +30 buffer, +3C binary, +50 objects by number { array, alloc, count }
 //   buffer: +08 data, +0C position in bytes, +10 position in bits
+// Archolos reads a save from memory, Gothic II from the file.
 static const unsigned kObjects = 0x50;
 
 static bool ReadChunk(void* arc, Chunk& c) {
   void* buf = AT(void*, arc, 0x30);
-  if (!AT(int, arc, 0x24) || !AT(int, arc, 0x3C) || !buf || AT(unsigned, buf, 0x10) != AT(unsigned, buf, 0xC) * 8) return false;
-  const char* p = AT(const char*, buf, 8) + AT(unsigned, buf, 0xC);
+  const char* p = nullptr;
+  unsigned left = 0xFFFFFFFF;
+  if (!AT(int, arc, 0x3C)) return false;
+  if (!AT(int, arc, 0x24)) { if (!ReadAhead(AT(void*, arc, 0x2C), &p, &left) || left < 0x60) return false; }
+  else if (!buf || AT(unsigned, buf, 0x10) != AT(unsigned, buf, 0xC) * 8) return false;
+  else p = AT(const char*, buf, 8) + AT(unsigned, buf, 0xC);
   c.start = p;
   c.size = *(const unsigned*)p;
   c.number = *(const unsigned*)(p + 6);
-  if (c.size < 0x60 || c.size > 4096 || p[10] != '%' || p[11] || p[12] != 'z') return false;
+  // with the number of its children behind it
+  if (c.size < 0x60 || c.size > 4096 || c.size + 4 > left || p[10] != '%' || p[11] || p[12] != 'z') return false;
   c.cls = nullptr;
   for (const KeepClass& k : g_classes) if (memcmp(p + 12, k.name, k.length + 1) == 0) c.cls = &k;
   if (!c.cls) return false;
@@ -223,6 +233,10 @@ static bool ReadChunk(void* arc, Chunk& c) {
   const char* visual = nullptr;
   for (const char* q = data + 0x57 + 10; q + 8 < end; q++) if (*q == 'v' && memcmp(q, "visual", 7) == 0) { visual = q - 10; break; }
   uint64_t h = Mix(1099511628211ull, (unsigned)(c.cls - g_classes) << 16 | *(const unsigned short*)(p + 4));
+  // The engine never sets the last bit of the flags (zCVob::ArchivePacked): it is what was on the stack, so it can differ between two saves.
+  if (end - data < 78) return false;
+  h = Mix(MixBytes(h, data, 76), *(const unsigned short*)(data + 76) & 0x7FFF);
+  data += 78;
   if (!visual) { c.hash = MixBytes(h, data, (unsigned)(end - data)); return true; }
   const char* cls = visual + 17;
   // size, number, "visual", class: a mesh has no data of its own
@@ -237,6 +251,7 @@ static bool ReadChunk(void* arc, Chunk& c) {
 }
 
 static void SkipBytes(void* arc, unsigned n) {
+  if (!AT(int, arc, 0x24)) { ReadAhead_Skip(AT(void*, arc, 0x2C), n); return; }
   void* buf = AT(void*, arc, 0x30);
   AT(unsigned, buf, 0xC) += n;
   AT(unsigned, buf, 0x10) = AT(unsigned, buf, 0xC) * 8;
@@ -348,9 +363,7 @@ void __fastcall Traverse_h(void* world, void* arc, void* parent) {
       ReadChunk(arc, c) && *(const int*)(c.start + c.size) == 0) {
     if (void* vob = Take(arc, c, 1)) {
       ++*(int*)0x009A4370;
-      void* buf = AT(void*, arc, 0x30);
-      AT(unsigned, buf, 0xC) += 4;
-      AT(unsigned, buf, 0x10) = AT(unsigned, buf, 0xC) * 8;
+      SkipBytes(arc, 4);
       Link(AT(char*, vob, 0x24), (char*)parent);
       NameIn(world, vob);
       return;

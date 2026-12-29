@@ -15,6 +15,8 @@
 #include <cstdio>
 #include "Sampler.h"
 #include "Common.h"
+#include "PreviousSave.h"
+#include "KeepWorld.h"
 #include "Diag.h"
 
 #define ZFSL_VERSION "1.8.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
@@ -41,14 +43,22 @@ const char* const g_optKeys[OPT_COUNT] = { "KeepResources", "KeepResourcesOnChan
                                             "FastBufferWrite", "FastLogSave", "FastNameCompare", "FastMeshLookup", "FastSaveCopy", "FastFireSave", "BackgroundSave",
                                             "FastLoadCopy", "FastMonitorLookup", "FastNearestWaypoint",
                                             "FastSkip", "FastClassLookup", "FastSymbolLookup", "FastListRemove", "FastUpper", "FastKeepObjects", "FastFirstPicture", "FastConcat", "FastItemScripts", "FastScriptHooks",
-                                            "FastAniInit", "FastWorldLists" };
-const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs";
+                                            "FastAniInit", "FastWorldLists",
+#if !ENGINE_G1
+                                            "KeepPreviousSave", "FastKeepWorld",
+#endif
+                                          };
+const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs" ENG("de", "");
 // Off by default: KeepResources (about 1 % faster F12, within the noise, for 13,800 held references), KeepResourcesOnChangeLevel
 // (no gain, more memory), FastWaypoints (KmLib.dll answers these lookups before us), FastFileWrite (3 writes per save).
 static const int g_optDefault[OPT_COUNT] = { 0, 0, ENG(0, 1), 1, 1, 1, ENG(0, 1), 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                            1, 1 };
+                                            1, 1,
+#if !ENGINE_G1
+                                            1, 1,
+#endif
+                                          };
 // What the other engine does not have, or does not need. These options do not show up in Gothic.ini.
 bool OptSupported(int o) {
   switch (o) {
@@ -180,6 +190,10 @@ static bool SessionBegin(Kind kind, int slot, const char* what) {
   return true;
 }
 
+#if !ENGINE_G1
+bool OptInNextSession(int o, Kind kind) { return g_optMode[o] == 1 || g_optMode[o] == 3 || (g_optMode[o] == 2 && g_abCounter[kind] % 2 == 1); }
+#endif
+
 static long long g_loadedAt = 0;
 static int g_loadSign = 0;         // 0 = not asked in this session, 1 = the sign is shown, 2 = the normal loading screen
 static void SessionEnd() {
@@ -296,6 +310,7 @@ auto Hook_ObjectDeleted = HOOK(ENG(0x005AAFD0, 0x0058B4A0), &ObjectDeleted_h);
 void __cdecl ObjectDeleted_h(zCObject* o, zCClassDef* d) {
   if (g_keeping) g_keptObjs.erase(o);
   Keep_Forget(o, d);
+  KeepWorld_Deleted(o);
   Hook_ObjectDeleted(o, d);
 }
 
@@ -318,6 +333,7 @@ static void WriteInClone(void* arg) {
   const SaveJob& j = *(const SaveJob*)arg;
   g_mainThread = GetCurrentThreadId();
   Heap_EnterClone();
+  KeepWorld_EnterClone();
   g_sessionCycles = Cycles();
   g_profLevel = 0;
   g_sessionName += " (in the background)";
@@ -330,7 +346,7 @@ static void WriteInClone(void* arg) {
 
 void __fastcall CopyFromCurrent_h(void*, void*, int);
 static bool SaveInBackground(oCGame* self, int slot, int globals) {
-  if (!g_optOn[OPT_BackSave] || !globals || !self->GetGameWorld()) return false;
+  if (!g_optOn[OPT_BackSave] || !globals || !self->GetGameWorld() || KeepWorld_Saves()) return false;
   // what the original does first, with the same condition
   if (slot >= *(int*)ENG(0x0082F2C8, 0x007D1220) && slot <= *(int*)ENG(0x0082F2D0, 0x007D1224)) CopyFromCurrent_h(*(void**)((char*)self + 0x78), nullptr, slot);
   SaveJob job{ self, slot, globals };
@@ -340,7 +356,9 @@ static bool SaveInBackground(oCGame* self, int slot, int globals) {
 static void SaveAgain(int slot) {
   int mode = g_optMode[OPT_BackSave];
   g_optMode[OPT_BackSave] = 0;
+  PreviousSave_TakeGameFiles();
   if (ogame) WriteSavegame_h(ogame, nullptr, slot, 1);
+  PreviousSave_PutGameFiles();
   g_optMode[OPT_BackSave] = mode;
 }
 
@@ -349,7 +367,8 @@ void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) 
   bool root = SessionBegin(K_SAVE, slot, "");
   if (!root || !SaveInBackground(self, slot, globals)) {
     { TreeScope s("oCGame::WriteSavegame"); Hook_WriteSavegame(self, edx, slot, globals); }
-    if (root && !InClone()) { SaveNotice_Begin(); SaveNotice_Done(); }
+    PreviousSave_Written(globals != 0);
+    if (root && !InClone()) { SaveNotice_Begin(); if (!PreviousSave_Pending() && !KeepWorld_Writing()) SaveNotice_Done(); }
   }
   if (root) SessionEnd();
 }
@@ -357,7 +376,12 @@ void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) 
 // CGameManager::Write_Savegame draws a frame for the picture of the save
 void __fastcall MenuSave_h(void*, void*, int);
 auto Hook_MenuSave = HOOK(ENG(0x0042A2D0, 0x00428790), &MenuSave_h);
-void __fastcall MenuSave_h(void* self, void* edx, int slot) { SaveNotice_Hide(); Hook_MenuSave(self, edx, slot); }
+void __fastcall MenuSave_h(void* self, void* edx, int slot) {
+  SaveNotice_Hide();
+  PreviousSave_FromManager(true);
+  Hook_MenuSave(self, edx, slot);
+  PreviousSave_FromManager(false);
+}
 
 void __fastcall LoadSavegame_h(oCGame*, void*, int, int);
 auto Hook_LoadSavegame = HOOK(ENG(0x006C67D0, 0x0063C2A0), &LoadSavegame_h);
@@ -448,9 +472,11 @@ void __fastcall CopyFromCurrent_h(void* self, void* edx, int slot) {
   // the game did this before it cloned itself
   if (InClone()) return;
   TreeScope s("oCSavegameManager::CopyFromCurrent");
+  PreviousSave_Protect(slot);
   if (g_kind == K_SAVE) SaveOpts_CopyBegin();
   Hook_CopyFromCurrent(self, edx, slot);
   SaveOpts_CopyEnd();
+  PreviousSave_Copied();
 }
 void __fastcall CopyToCurrent_h(void*, void*, int);
 auto Hook_CopyToCurrent = HOOK(ENG(0x00439310, 0x00435DC0), &CopyToCurrent_h);
@@ -460,7 +486,18 @@ void __fastcall CopyToCurrent_h(void* self, void* edx, int slot) {
   Hook_CopyToCurrent(self, edx, slot);
   LoadCopy_End();
 }
+#if ENGINE_G1
 TREE_V0(ENG(0x00439670, 0x00436120), ClearCurrent, "oCSavegameManager::ClearCurrent")
+#else
+// A load and a new game empty the folder current before anything else. If the clone has failed, the save needs the other maps in it
+void __fastcall ClearCurrent_h(void*, void*);
+auto Hook_ClearCurrent = HOOK(0x00439670, &ClearCurrent_h);
+void __fastcall ClearCurrent_h(void* self, void* edx) {
+  BackgroundSave_Wait();
+  TreeScope s("oCSavegameManager::ClearCurrent");
+  Hook_ClearCurrent(self, edx);
+}
+#endif
 TREE_V1(ENG(0x004370F0, 0x00434100), UpdateThumbPic, "oCSavegameInfo::UpdateThumbPic", void*)
 TREE_V0(ENG(0x00663640, 0x0072E810), LogArchive, "oCLogManager::Archive")
 TREE_I1(ENG(0x00796C40, 0x006ED5C0), SaveGlobalVars, "zCParser::SaveGlobalVars", void*)
@@ -580,6 +617,7 @@ static bool WarmUp(void* self, void* edx) {
 void __fastcall Render_h(void* self, void* edx) {
   EnsureConfigured();
   Diag::LateInit();
+  KeepWorld_OnFrame();
   if (SelfTest_Active()) SelfTest_OnFrame();
   Fixes_OnFrame();
   Stutter_OnFrame(g_sessionCount);
@@ -620,6 +658,7 @@ int __fastcall MenuRun_h(void* self, void* edx) {
     Diag::Log("main menu reached");
     Diag::SetPhase("main menu");
   }
+  KeepWorld_OnFrame();
   if (SelfTest_Active() && SelfTest_AtMenu()) return 0;    // the caller ignores the result
   return Hook_MenuRun(self, edx);
 }

@@ -27,6 +27,7 @@
 | `FastNpcDelete` (V) | 1 | 5,700 sleeping NPCs are deleted without loading their models first. V does not cover that skipped step |
 | `FastRoutines` (V) | 1 | Daily routines are found per NPC instead of walking the routines of all NPCs |
 | `BackgroundSave` | 1 | The game clones itself, and the clone writes the save while you go on playing. If that fails, the save is written again in the normal way |
+| `KeepPreviousSave` | 1 | Saving: the save that was in the slot before stays on the disk. If the game crashes or the power fails in the middle of a save, the older one is back at the next start. See [below](#the-previous-save) |
 | `FastBufferWrite` (V) | 1 | Saving: 4 million writes that do not start at a whole byte were done bit by bit |
 | `FastLogSave` (V) | 1 | Saving: log entries are found in an index instead of searching all script constants for each one. The time grew with the length of your log |
 | `FastSaveCopy` | 1 | Saving: does not copy the two files that the same save overwrites |
@@ -49,6 +50,7 @@
 | `DeathLoad` | 1 | After dying: space loads the newest save, right arrow shows the one before it, left arrow goes back to the newest |
 | `FastFirstPicture` | 1 | After a load the game calculated half a second of the world without showing it. Now it only takes the first steps |
 | `FastKeepObjects` (V) | 1 | A reload in the same world keeps 53,000 decorations, lights and spots that are the same in the save |
+| `FastKeepWorld` (V) | 1 | A reload on the map where the player is keeps the whole world, with its characters and items, and only puts back what differs from the save. That also works for older saves of the same map. The save writes a snapshot, and another thread makes its file while you go on playing. Every other load and save goes the usual way |
 | `FastConcat` (V) | 1 | Texts are put together with one request for memory |
 | `FastItemScripts` (V) | 1 | The script of an item runs once for each kind of item in a load instead of for every item. Gain about 1 % |
 | `FastScriptHooks` (V) | 1 | Script functions that LeGo hangs on every item (11,000 times): a condition is checked by machine code, and texts of items are put together once for each kind. Only while loading, and only if the scripts are exactly the known ones |
@@ -60,6 +62,23 @@
 | `LowMemoryWarningMB` | 250 | Shows a message when less address space than this is free, or no block of 50 MB: the game would soon crash while saving or loading. 0 = off |
 | `FixSkyCrash` | 1 | Resets the engine's table of clipped vertices before it overflows (crashes in `zCPolygon::ClipToFrustum` / `ClipToPlane`) |
 | `Profiler` | 0 | 1 = sampling profiler, view the dumps with `tools\flame.py` |
+
+## The previous save
+
+With `KeepPreviousSave=1` every slot has the save from before next to it: `previous-savegame5` belongs to `savegame5`, and
+`previous-quicksave` to `quicksave`. They are in the folder of the saves: `Saves`, in Archolos `saves_thechroniclesofmyrtana_motd`.
+
+The saves take up to twice as much space (Archolos: about 23 MB per save), and for a moment while saving there is a third one of that slot.
+The game does not stand still longer: the folders only get other names, nothing is copied.
+
+**To go back to a previous save:** close the game, delete `savegame5` and rename `previous-savegame5` to `savegame5`. The number has to
+stay the same.
+
+A folder `savegame5.old` only exists while the game saves. If one is left after a crash, the next start of the game repairs the slot, so
+leave it there. Without the plugin, or with the option off, do that yourself if `savegame5` does not load: delete it, and rename
+`savegame5.old` to `savegame5`. A folder of your own with such a name is left alone, but then the older save of that slot is not kept.
+
+You can delete the `previous-` folders at any time.
 
 ## Gothic I
 
@@ -73,5 +92,7 @@ The same options and defaults, with these differences:
 | `FastWaypointLoad` | 1 | 2,784 waypoints are sorted by name once, instead of searching the place of each one |
 | `FastFileWrite` | 1 | Saving: 1.5 million small writes |
 | `FastLightPolys`, `FastRayTree`, `FastFirstPicture`, `FastScriptHooks`, `FastLogSave`, `FastNpcDelete` | - | Not there: Gothic I does not do this work |
+| `KeepPreviousSave` | - | Not there: not tested in Gothic I yet |
+| `FastKeepWorld` | - | Not there: only made for Gothic II and Archolos |
 
 The game runs in exclusive full screen by default. No other window can be seen there, so the normal loading screen is used, for a quarter of a second. In a window, the sign in the corner takes its place.

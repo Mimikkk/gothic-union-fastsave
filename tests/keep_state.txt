@@ -1,4 +1,5 @@
 # is a world with kept objects the same as one that was read completely? load + save in one frame, with play in between
+opt FastKeepWorld 0
 load 17
 wait 100
 opt FastKeepObjects 0

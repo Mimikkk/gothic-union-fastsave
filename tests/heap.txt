@@ -1,5 +1,6 @@
 # memory safety: freed blocks are filled and checked for later writes, while dying, loading and changing levels
 opts 1
+opt FastKeepWorld 0
 opt KeepResources 0
 opt FastHeap 3
 load 17
