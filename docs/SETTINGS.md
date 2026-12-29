@@ -50,6 +50,7 @@
 | `DeathLoad` | 1 | After dying: space loads the newest save, right arrow shows the one before it, left arrow goes back to the newest |
 | `FastFirstPicture` | 1 | After a load the game calculated half a second of the world without showing it. Now it only takes the first steps |
 | `FastKeepObjects` (V) | 1 | A reload in the same world keeps 53,000 decorations, lights and spots that are the same in the save |
+| `FastKeepWorld` (V) | 1 | A reload on the map where the player is keeps the whole world, with its characters and items, and only puts back what differs from the save. That also works for older saves of the same map. The save writes a snapshot, and another thread makes its file while you go on playing. Every other load and save goes the usual way |
 | `FastConcat` (V) | 1 | Texts are put together with one request for memory |
 | `FastItemScripts` (V) | 1 | The script of an item runs once for each kind of item in a load instead of for every item. Gain about 1 % |
 | `FastScriptHooks` (V) | 1 | Script functions that LeGo hangs on every item (11,000 times): a condition is checked by machine code, and texts of items are put together once for each kind. Only while loading, and only if the scripts are exactly the known ones |
@@ -92,5 +93,6 @@ The same options and defaults, with these differences:
 | `FastFileWrite` | 1 | Saving: 1.5 million small writes |
 | `FastLightPolys`, `FastRayTree`, `FastFirstPicture`, `FastScriptHooks`, `FastLogSave`, `FastNpcDelete` | - | Not there: Gothic I does not do this work |
 | `KeepPreviousSave` | - | Not there: not tested in Gothic I yet |
+| `FastKeepWorld` | - | Not there: only made for Gothic II and Archolos |
 
 The game runs in exclusive full screen by default. No other window can be seen there, so the normal loading screen is used, for a quarter of a second. In a window, the sign in the corner takes its place.
