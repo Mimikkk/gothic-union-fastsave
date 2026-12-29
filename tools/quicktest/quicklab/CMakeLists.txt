@@ -6,6 +6,8 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreaded)
 if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 4)
  message(FATAL_ERROR "Use the 32-bit compiler of Visual Studio, see build.ps1")
 endif()
+# ogg and vorbis ask for a CMake that is too old for CMake 4
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 set(GOTHIC_API_G2A ON CACHE BOOL "")
 set(GENERATE_UNION_API_LIB ON CACHE BOOL "" FORCE)
 set(DEPS "${CMAKE_CURRENT_SOURCE_DIR}/../../../deps")

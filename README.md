@@ -57,3 +57,10 @@ powershell -ExecutionPolicy Bypass -File tools\dev.ps1
 This builds the plugin and copies it into Archolos (`$Archolos` in `tools\common.ps1`). For another game set `$env:GOTHIC_DIR` to its folder.
 
 More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).
+
+## Credits
+
+- [Mimikkk](https://github.com/Mimikkk): author
+- [igorovh](https://github.com/igorovh): Quickload that keeps the world, the previous save kept in every slot, `FastKeepObjects` in Gothic II, the fix for lost maps, `quicktest`, and the description of how it works
+
+[All contributors](https://github.com/Mimikkk/gothic-union-fastsave/graphs/contributors)
