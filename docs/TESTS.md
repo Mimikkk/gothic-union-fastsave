@@ -13,6 +13,7 @@
 | `scripts.txt`, `scripts_levels.txt` | Whether the scripts are the same with the options off and on: all 234,000 variables, the byte code and the machine code of the game; compare with `tools\samescripts.py` |
 | `marathon.txt` | 115 loads, saves and level changes in a row, with dying in between |
 | `keep_state.txt` | Whether a world with kept objects is the same as one that was read completely; compare with `tools\sameobjects.py` |
+| `keep_world.txt`, `keep_world_short.txt` | `FastKeepWorld`: the last save, older ones, another map, dying, and saves right after each other. The short one also plays in Gothic II. With `_verify` every load is compared with the snapshot. The scripts for other options switch it off, or their reloads would not do the work that they look at |
 | `f12_ab.txt`, `levels_ab.txt`, `keep.txt` | Timings with options off and on |
 | `save_verify.txt` | The save options against the original, and the same moment saved with the options off and on; compare with `tools\samesave.py` |
 | `background.txt`, `background_stress.txt` | Saves in the background, with loads, level changes and quitting while a save is still running |

@@ -1,4 +1,5 @@
 # FastKeepObjects against the original: reload after playing in several places, another save, dying
+opt FastKeepWorld 0
 opt FastKeepObjects 3
 load 17
 wait 60

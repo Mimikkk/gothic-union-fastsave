@@ -1,4 +1,5 @@
 # F12 with FastLoadCopy off / on alternately
+opt FastKeepWorld 0
 opt FastLoadCopy 2
 load 17
 wait 60

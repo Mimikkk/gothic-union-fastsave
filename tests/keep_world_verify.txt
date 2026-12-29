@@ -1,0 +1,44 @@
+# FastKeepWorld against the original: from the menu, the last save, an older one, another map and back, dying, saves while another one is written
+opt FastKeepWorld 3
+load 17
+wait 60
+save 14
+wait 60
+load 14
+wait 100
+beam HARBOUR_MARKETSTALL_01
+wait 300
+save 15
+wait 60
+load 14
+wait 60
+load 15
+wait 60
+beam TELEPORT_SILBACH
+wait 200
+load 15
+wait 60
+level ARCHOLOS_SEWERS.ZEN SEWERS_2_START
+wait 60
+save 16
+wait 20
+load 16
+wait 60
+load 15
+wait 60
+level ARCHOLOS_SEWERS.ZEN SEWERS_2_START
+wait 60
+level ARCHOLOS_MAINLAND.ZEN PART1_LIGHTHOUSE_BEACH_01
+wait 60
+save 14
+wait 0
+save 13
+wait 0
+load 13
+wait 20
+die
+wait 30
+load 14
+wait 60
+save 12
+quit
