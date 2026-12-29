@@ -45,13 +45,16 @@ def who_loads():
     """what a load can keep"""
     b = []
     asks = ((("Is it the world", "you are in?"), ("The world file and", "every object"), "are read"),
-            (("Did you load a", "save here before?"), ("The ground stays,", "every object"), "is read"))
+            (("Did you save or", "load here before?"), ("The ground stays,", "every object"), "is read"))
     for i, (ask, answer, more) in enumerate(asks):
         y = i * 104
         b += [box(0, y, 160, 64, "ask", ask), right(167, y + 32, 213), text(190, y + 23, "no", 13, "soft", "middle"), box(220, y, 180, 64, "grey", answer, (more,)),
               down(80, y + 71, y + 97), text(90, y + 88, "yes", 13, "play")]
-    b.append(box(0, 208, W, 58, "new", ("Objects can stay, in Archolos 53,000",), ("only the others are read",)))
-    return 266, "A save from another world: everything is read. The first load in a world: every object is read. After that objects can stay, in Archolos 53,000.", b
+    b += [box(0, 208, 160, 64, "ask", ("Is it the save", "you used last?")), right(167, 240, 213), text(190, 231, "no", 13, "soft", "middle"),
+          box(220, 208, 180, 64, "new", ("Its file is read.", "Does it fit?")),
+          down(80, 279, 321), text(70, 304, "yes", 13, "play", "end"), path("M260 279V300H140V321m-4-4l4 4l4-4"), text(200, 294, "yes", 13, "play", "middle"), down(320, 279, 321), text(330, 304, "no", 13, "soft"),
+          box(0, 328, 190, 58, "new", ("The whole world stays",), ("only changes go back",)), box(210, 328, 190, 58, "grey", ("The engine loads",), ("Archolos: 53,000 stay",))]
+    return 386, "A save from another world: everything is read. No save or load in this world before: every object is read. The save you used last: the whole world stays. Another save: its file is read. If it fits, the whole world stays. Otherwise the engine loads, and in Archolos 53,000 objects stay.", b
 
 
 def world_file():
@@ -86,7 +89,39 @@ def kept_objects():
     return 166, "Archolos: of about 100,000 objects 53,000 stay: decoration, lights and spots. Characters, items, chests, doors, fires and all that changed are read again.", b
 
 
-GRAPHS = {"who-loads": who_loads, "world-file": world_file, "background-save": background_save, "kept-objects": kept_objects}
+def changes():
+    """FastKeepWorld: what happens to an object"""
+    b = [text(0, 14, "An object of the world", weight=600), text(250, 14, "The load", color="new", weight=600)]
+    rows = (("Is as in the save", "leaves it"), ("Has other data", "gives them back"), ("Is gone, or too different", "makes it again"), ("Was not there yet", "removes it"))
+    for i, (state, result) in enumerate(rows):
+        y = 26 + i * 50
+        b += [box(0, y, 210, 40, "ask", (state,)), right(217, y + 20, 243), box(250, y, 150, 40, "new", (result,))]
+    return 216, "An object that is as in the save stays. One with other data gets them back. One that is gone or too different is made again. One that was not there yet is removed.", b
+
+
+def snapshot_save():
+    """FastKeepWorld: a save"""
+    b = [text(0, 14, "The game", weight=600), text(210, 14, "Another thread", color="new", weight=600), box(0, 26, 190, 40, "grey", ("You save",)), down(95, 72, 88),
+         box(0, 94, 190, 58, "new", ("Puts the older save", "aside")), down(95, 158, 174), box(0, 180, 190, 58, "new", ("Writes every object", "into memory")), right(196, 209, 206),
+         box(210, 180, 190, 58, "new", ("Makes the file of the", "world from that")), down(305, 244, 260), box(210, 266, 190, 58, "new", ("Copies the files", "of other worlds")),
+         down(305, 330, 346), box(210, 352, 190, 58, "new", ("Waits until all of it", "is on the disk")), left(204, 390, 194),
+         down(95, 244, 260), box(0, 266, 190, 98, "grey", ("Waits",), ("or you play on, with", "SaveWhilePlaying")), box(0, 370, 190, 40, "play", ("“Game saved”",))]
+    return 410, "The game puts the older save aside, writes every object into memory and waits. Another thread makes the file of the world, copies the files of other worlds and waits until all of it is on the disk. Then the game shows Game saved. With SaveWhilePlaying you play on instead of waiting.", b
+
+
+def previous_save():
+    """the folders of one slot"""
+    b, y = [], 0
+    rows = (("Before", (("savegame5", "older save", "grey"),)), ("While the game saves", (("savegame5", "new save, not complete", "new"), ("savegame5.old", "older save", "grey"))),
+            ("After it", (("savegame5", "new save", "new"), ("previous-savegame5", "older save", "grey"))), ("When it was cut short", (("savegame5", "older save", "grey"),)))
+    for label, folders in rows:
+        b.append(text(0, y + 14, label, weight=600))
+        b += [box(i * 205, y + 24, 195, 54, kind, (name,), (more,)) for i, (name, more, kind) in enumerate(folders)]
+        y += 100
+    return y - 22, "Before a save the slot holds the older one. While the game saves, the older one is in savegame5.old. After it, it is in previous-savegame5. When the save was cut short, the older one is back in the slot.", b
+
+
+GRAPHS = {"who-loads": who_loads, "world-file": world_file, "kept-objects": kept_objects, "changes": changes, "background-save": background_save, "snapshot-save": snapshot_save, "previous-save": previous_save}
 
 
 def main():
