@@ -16,6 +16,7 @@
 | `f12_ab.txt`, `levels_ab.txt`, `keep.txt` | Timings with options off and on |
 | `save_verify.txt` | The save options against the original, and the same moment saved with the options off and on; compare with `tools\samesave.py` |
 | `background.txt`, `background_stress.txt` | Saves in the background, with loads, level changes and quitting while a save is still running |
+| `slots\` | Not in the game: the folders of the saves for `KeepPreviousSave`. Stops a save, and then the repair, at every single step, and lets every call of Windows fail once. Build it with `cmake -S tests\slots`, and give it an empty folder. `quick` leaves out the stops during the repair |
 | `verify_all.txt` | Every option marked V against the original, also while playing |
 | `stutter.txt`, `stutter_places.txt` | What makes single frames slow |
 | `play_off.txt`, `play_on.txt`, `ab_new_load.txt`, `ab_loadcopy.txt` | Timings with options off and on |

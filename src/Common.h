@@ -12,7 +12,11 @@ namespace GOTHIC_ENGINE {
                OPT_ZoneSort, OPT_Buffer, OPT_VarReset, OPT_AniSearch, OPT_Words, OPT_NpcDelete, OPT_Routines,
                OPT_BufWrite, OPT_LogSave, OPT_NameCompare, OPT_MeshLookup, OPT_SaveCopy, OPT_FireSave, OPT_BackSave, OPT_LoadCopy, OPT_Monitors, OPT_NearWaypoint,
                OPT_Skip, OPT_ClassLookup, OPT_SymbolLookup, OPT_ListRemove, OPT_Upper, OPT_KeepObjects, OPT_FirstPicture, OPT_Concat, OPT_ItemScripts, OPT_ScriptHooks,
-               OPT_AniInit, OPT_WorldLists, OPT_COUNT };
+               OPT_AniInit, OPT_WorldLists,
+#if !ENGINE_G1
+               OPT_KeepPrevious,
+#endif
+               OPT_COUNT };
   extern const char* const g_optKeys[OPT_COUNT];
   extern const char g_optLetters[OPT_COUNT + 1];
   extern int  g_optMode[OPT_COUNT];        // as configured
