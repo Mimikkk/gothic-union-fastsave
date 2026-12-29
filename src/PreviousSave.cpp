@@ -27,7 +27,8 @@ namespace GOTHIC_ENGINE {
 #define HOOK(addr, fn) (Diag::NoteHook(addr), Union::CreateHook(reinterpret_cast<void*>(addr), fn, Union::HookType::Hook_Detours))
 
 // J_WRITING until the engine has written its files, J_WRITTEN until the next frame, J_SETTLING while the thread works
-static enum { J_NONE, J_WRITING, J_WRITTEN, J_SETTLING } g_state = J_NONE;
+// J_TAKEN: KeepWorld.cpp writes this save and settles the slot, the engine only empties it
+static enum { J_NONE, J_WRITING, J_WRITTEN, J_SETTLING, J_TAKEN } g_state = J_NONE;
 static int g_slot = 0;
 static std::string g_folder;
 static std::vector<std::string> g_files;     // what this save has to write
@@ -127,7 +128,7 @@ void PreviousSave_Copied() {
 void PreviousSave_FromManager(bool on) { g_fromManager = on; }
 
 void PreviousSave_Protect(int slot) {
-  if (!g_optOn[OPT_KeepPrevious] || !ogame || !ogame->GetGameWorld()) return;
+  if (g_state == J_TAKEN || !g_optOn[OPT_KeepPrevious] || !ogame || !ogame->GetGameWorld()) return;
   if (!g_shared) {
     HANDLE m = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(Shared), nullptr);
     if (m) g_shared = (Shared*)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared));
@@ -149,6 +150,15 @@ void PreviousSave_Protect(int slot) {
   g_slot = slot;
   g_state = J_WRITING;
 }
+
+bool PreviousSave_Take(int slot, std::string& folder) {
+  PreviousSave_Protect(slot);
+  if (g_state != J_WRITING || !g_protected) return false;
+  folder = g_folder;
+  g_state = J_TAKEN;
+  return true;
+}
+void PreviousSave_Taken() { if (g_state == J_TAKEN) g_state = J_NONE; }
 
 bool PreviousSave_Pending() { return g_state != J_NONE; }
 
@@ -196,6 +206,18 @@ void PreviousSave_Written(bool globals) {
   g_state = J_WRITTEN;
 }
 
+// kept: the older save is in the slot again
+void PreviousSave_ShowFailed(bool kept) {
+  SaveNotice_Hide();
+  zCView* page = ogame ? ogame->array_view[oCGame::GAME_VIEW_SCREEN] : nullptr;
+  if (!page) return;
+  // code page 1250, like all texts of the game
+  std::string text = SaveNotice_Polish() ? "Nie uda\xB3o si\xEA zapisa\xE6 gry. " : "The game could not be saved. ";
+  if (kept) text += SaveNotice_Polish() ? "Poprzedni zapis w tym slocie zosta\xB3." : "The older save in this slot was kept.";
+  else text += SaveNotice_Polish() ? "Zapisz j\xB9 w innym slocie." : "Save it in another slot.";
+  page->PrintTimedCX(2000, zSTRING(text.c_str()), 8000.0f, nullptr);
+}
+
 static void Settled() {
   if (g_worker) {
     WaitForSingleObject(g_worker, INFINITE);
@@ -206,14 +228,7 @@ static void Settled() {
   if (g_settled) { SaveNotice_Done(); return; }
   Diag::Log("!!! KeepPreviousSave: slot %d could not be saved%s", g_slot, g_protected ? ", the older save is back" : "");
   LogTrouble();
-  SaveNotice_Hide();
-  zCView* page = ogame ? ogame->array_view[oCGame::GAME_VIEW_SCREEN] : nullptr;
-  if (!page) return;
-  // code page 1250, like all texts of the game
-  std::string text = SaveNotice_Polish() ? "Nie uda\xB3o si\xEA zapisa\xE6 gry. " : "The game could not be saved. ";
-  if (g_protected) text += SaveNotice_Polish() ? "Poprzedni zapis w tym slocie zosta\xB3." : "The older save in this slot was kept.";
-  else text += SaveNotice_Polish() ? "Zapisz j\xB9 w innym slocie." : "Save it in another slot.";
-  page->PrintTimedCX(2000, zSTRING(text.c_str()), 8000.0f, nullptr);
+  PreviousSave_ShowFailed(g_protected);
 }
 
 // Whoever asked for the save has written SAVEINFO.SAV and the picture by now. true = the clone was told so just now
