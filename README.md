@@ -54,4 +54,4 @@ powershell -ExecutionPolicy Bypass -File tools\dev.ps1
 
 This builds the plugin and copies it into Archolos (`$Archolos` in `tools\common.ps1`). For another game set `$env:GOTHIC_DIR` to its folder.
 
-More: [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).
+More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).
