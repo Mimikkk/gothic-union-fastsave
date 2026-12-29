@@ -127,6 +127,14 @@ void PreviousSave_Copied() {
 // ---------------------------------------------------------------- one save
 void PreviousSave_FromManager(bool on) { g_fromManager = on; }
 
+static std::string SlotFolder(int slot) { return SavesFolder() + (slot ? "\\savegame" + std::to_string(slot) : std::string("\\quicksave")); }
+// the file of the world where the player is
+static std::string WorldFile() {
+  std::string world = ogame->GetGameWorld()->worldFilename.ToChar();
+  world = world.substr(world.find_last_of("/\\") + 1);
+  return world.substr(0, world.find_last_of('.')) + ".SAV";
+}
+
 void PreviousSave_Protect(int slot) {
   if (g_state == J_TAKEN || !g_optOn[OPT_KeepPrevious] || !ogame || !ogame->GetGameWorld()) return;
   if (!g_shared) {
@@ -134,7 +142,7 @@ void PreviousSave_Protect(int slot) {
     if (m) g_shared = (Shared*)MapViewOfFile(m, FILE_MAP_ALL_ACCESS, 0, 0, sizeof(Shared));
     g_gameId = GetCurrentProcessId();
   }
-  const std::string folder = SavesFolder() + (slot ? "\\savegame" + std::to_string(slot) : std::string("\\quicksave"));
+  const std::string folder = SlotFolder(slot);
   g_writeFailed = false;
   if (!g_shared) return;
   g_shared->gameDone = 0;
@@ -142,9 +150,7 @@ void PreviousSave_Protect(int slot) {
   if (g_state == J_WRITING && g_folder == folder) { if (g_protected) Slots::Renew(folder); return; }
   g_protected = Slots::Protect(folder);
   if (!g_protected) Diag::Log("!!! KeepPreviousSave: the older save of slot %d cannot be kept. Another program uses its folder, or there is a folder of yours with .old in its name", slot);
-  std::string world = ogame->GetGameWorld()->worldFilename.ToChar();
-  world = world.substr(world.find_last_of("/\\") + 1);
-  g_files = { "SAVEHDR.SAV", "SAVEDAT.SAV", world.substr(0, world.find_last_of('.')) + ".SAV" };
+  g_files = { "SAVEHDR.SAV", "SAVEDAT.SAV", WorldFile() };
   if (g_fromManager) g_files.push_back("SAVEINFO.SAV");
   g_folder = folder;
   g_slot = slot;
@@ -252,27 +258,42 @@ void PreviousSave_Wait() {
 }
 
 // ---------------------------------------------------------------- the save after a clone that failed
-// The engine empties the slot once more, but SAVEINFO.SAV and the picture are written only once.
-static std::string g_gameFiles[2];
-static const char* const kGameFiles[2] = { "\\SAVEINFO.SAV", "\\THUMB.SAV" };
+// The engine empties the slot once more and fills it from "current", which is as old as the last load. SAVEINFO.SAV, the picture and the files
+// of scripts and other plugins (SCRPTSAVE.SAV, TRIGGERS.SAV, ...) were written only once, right after the clone began: they are put back.
+static std::vector<std::pair<std::string, std::string>> g_gameFiles;
+static std::string g_gameFolder;
+static const DWORD kLargeFile = 8 << 20;     // only other worlds are that large, and those come from "current"
 
-void PreviousSave_TakeGameFiles() {
-  for (int i = 0; i < 2; i++) {
-    g_gameFiles[i].clear();
-    if (g_state != J_WRITING) continue;
-    FILE* f = fopen((g_folder + kGameFiles[i]).c_str(), "rb");
-    if (!f) continue;
+void PreviousSave_TakeGameFiles(int slot) {
+  g_gameFiles.clear();
+  if (!ogame || !ogame->GetGameWorld()) return;
+  g_gameFolder = SlotFolder(slot);
+  const std::string world = WorldFile();
+  WIN32_FIND_DATAA f;
+  HANDLE all = FindFirstFileA((g_gameFolder + "\\*").c_str(), &f);
+  if (all == INVALID_HANDLE_VALUE) return;
+  do {
+    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY || f.nFileSizeHigh || f.nFileSizeLow > kLargeFile) continue;
+    if (!_stricmp(f.cFileName, "SAVEHDR.SAV") || !_stricmp(f.cFileName, "SAVEDAT.SAV") || !_stricmp(f.cFileName, world.c_str())) continue;
+    FILE* file = fopen((g_gameFolder + '\\' + f.cFileName).c_str(), "rb");
+    if (!file) { Diag::Log("!!! %s of slot %d cannot be read, so the older one is used", f.cFileName, slot); continue; }
+    std::string content;
     char part[4096];
-    for (size_t n; (n = fread(part, 1, sizeof(part), f)) > 0;) g_gameFiles[i].append(part, n);
-    fclose(f);
-  }
+    for (size_t n; (n = fread(part, 1, sizeof(part), file)) > 0;) content.append(part, n);
+    fclose(file);
+    g_gameFiles.emplace_back(f.cFileName, std::move(content));
+  } while (FindNextFileA(all, &f));
+  FindClose(all);
 }
 
 void PreviousSave_PutGameFiles() {
-  for (int i = 0; i < 2; i++) {
-    if (g_state == J_WRITTEN && !g_gameFiles[i].empty() && !Slots::Store(g_folder + kGameFiles[i], g_gameFiles[i].data(), (unsigned)g_gameFiles[i].size())) g_writeFailed = true;
-    g_gameFiles[i].clear();
-  }
+  for (const auto& file : g_gameFiles)
+    if (!Slots::Store(g_gameFolder + '\\' + file.first, file.second.data(), (unsigned)file.second.size())) {
+      Diag::Log("!!! %s could not be written again", file.first.c_str());
+      g_writeFailed = true;
+    }
+  Diag::Log("%u files of the game and of other plugins were put back into the slot", (unsigned)g_gameFiles.size());
+  g_gameFiles.clear();
 }
 
 // ---------------------------------------------------------------- the start of the game
