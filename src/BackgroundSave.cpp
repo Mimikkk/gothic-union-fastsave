@@ -79,6 +79,14 @@ static void RestoreShared() {
   if (VirtualAlloc(g_shared, g_sharedCopy.size(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == g_shared) memcpy(g_shared, g_sharedCopy.data(), g_sharedCopy.size());
 }
 
+#if !ENGINE_G1
+// zCVertexBufferManager::ReleaseVertexBuffer. A save puts equal items together and deletes the ones that are left over, and their models
+// belong to the graphics device. The clone has none and would crash
+int __fastcall ReleaseBuffer_h(void*, void*, zCVertexBuffer*);
+static auto Hook_ReleaseBuffer = (Diag::NoteHook(0x005FC970), Union::CreateHook((void*)0x005FC970, &ReleaseBuffer_h, Union::HookType::Hook_Detours));
+int __fastcall ReleaseBuffer_h(void* self, void* edx, zCVertexBuffer* buffer) { return g_isClone ? 1 : Hook_ReleaseBuffer(self, edx, buffer); }
+#endif
+
 // Scripts of the game run machine code from normal memory. The game is allowed to, but this permission is not inherited.
 static void AllowScriptCode() {
   typedef LONG(NTAPI* SetFn)(HANDLE, ULONG, void*, ULONG);
