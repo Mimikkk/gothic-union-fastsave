@@ -16,6 +16,6 @@ namespace GOTHIC_ENGINE {
   void PreviousSave_Wait();
   bool PreviousSave_EndClone();            // in the clone: settles the slot
   bool PreviousSave_CloneDone(bool done);  // done: it ended with kDone. false = save again
-  void PreviousSave_TakeGameFiles();       // around saving again
+  void PreviousSave_TakeGameFiles(int slot);   // around saving again
   void PreviousSave_PutGameFiles();
 }

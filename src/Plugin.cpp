@@ -365,7 +365,7 @@ static bool SaveInBackground(oCGame* self, int slot, int globals) {
 static void SaveAgain(int slot) {
   int mode = g_optMode[OPT_BackSave];
   g_optMode[OPT_BackSave] = 0;
-  PreviousSave_TakeGameFiles();
+  PreviousSave_TakeGameFiles(slot);
   if (ogame) WriteSavegame_h(ogame, nullptr, slot, 1);
   PreviousSave_PutGameFiles();
   g_optMode[OPT_BackSave] = mode;
