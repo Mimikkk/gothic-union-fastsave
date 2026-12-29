@@ -1,10 +1,10 @@
 # Results
 
-The version after 1.8.1, measured on 2026-12-29 on a desktop PC (Ryzen 9 9950X3D, 64 GB RAM, Radeon RX 7900 XTX, NVMe SSD Lexar NM1090), one save for
+Version 1.9.0, measured on 2026-12-29 on a desktop PC (Ryzen 9 9950X3D, 64 GB RAM, Radeon RX 7900 XTX, NVMe SSD Lexar NM1090), one save for
 each game. "Without" is the plugin with all options off, the others run with the default settings. Median of 5 loads (without: 3 - 4) and 3 saves
 (without: 2). Loads from the main menu are single runs. The time goes until the end of the load; the first picture comes 5 - 30 ms later on a reload.
 
-| | Without | 1.8.1 | Now |
+| | Without | 1.8.1 (not released) | 1.9.0 |
 |---|---|---|---|
 | Gothic I, from the main menu | 0.76 s | 0.28 s | 0.29 s |
 | Gothic I, the same save again | 0.69 s | 0.15 s | 0.15 s |

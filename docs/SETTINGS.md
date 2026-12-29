@@ -33,7 +33,7 @@ the table into it to change it, while the game is closed. Keys with their defaul
 | `FastWords` (V) | 1 | Splits text into words without appending single characters |
 | `FastNpcDelete` (V) | 1 | 5,700 sleeping NPCs are deleted without loading their models first. V does not cover that skipped step |
 | `FastRoutines` (V) | 1 | Daily routines are found per NPC instead of walking the routines of all NPCs |
-| `SaveWhilePlaying` | 0 | 0: the game stands still until the save is complete, so nothing you do can happen before "Game saved". 1: the game clones itself, and the clone writes the save while you go on playing. If that fails, the save is written again in the normal way. Replaces `BackgroundSave` of older versions |
+| `SaveWhilePlaying` | 0 | 0: the game stands still until the save is complete, so nothing you do can happen before "Game saved". 1: the game clones itself, and the clone writes the save while you go on playing. If that fails, the save is written again in the normal way, and the files of scripts and other plugins are kept. Replaces `BackgroundSave` of older versions |
 | `KeepPreviousSave` | 1 | Saving: the save that was in the slot before stays on the disk. If the game crashes or the power fails in the middle of a save, the older one is back at the next start. See [below](#the-previous-save) |
 | `FastBufferWrite` (V) | 1 | Saving: 4 million writes that do not start at a whole byte were done bit by bit |
 | `FastLogSave` (V) | 1 | Saving: log entries are found in an index instead of searching all script constants for each one. The time grew with the length of your log |
