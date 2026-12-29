@@ -1,4 +1,5 @@
 # F12 with FastItemScripts off / on alternately
+opt FastKeepWorld 0
 opt FastItemScripts 2
 load 17
 wait 60

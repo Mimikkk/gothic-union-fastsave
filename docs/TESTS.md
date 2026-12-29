@@ -2,6 +2,8 @@
 
 `tools\selftest.ps1` runs a script inside the game. It copies your saves and ini files first and puts them back afterwards.
 
+`tools\quicktest` runs the same scripts in hidden copies of the game, and compares the plugin with the game alone by itself: [quicktest](QUICKTEST.md).
+
 | Script in `tests\` | Checks |
 |---|---|
 | `defaults.txt` | Menu load, save, load, level change, F12 and quit with the default settings |
@@ -13,9 +15,11 @@
 | `scripts.txt`, `scripts_levels.txt` | Whether the scripts are the same with the options off and on: all 234,000 variables, the byte code and the machine code of the game; compare with `tools\samescripts.py` |
 | `marathon.txt` | 115 loads, saves and level changes in a row, with dying in between |
 | `keep_state.txt` | Whether a world with kept objects is the same as one that was read completely; compare with `tools\sameobjects.py` |
+| `keep_world.txt`, `keep_world_short.txt` | `FastKeepWorld`: the last save, older ones, another map, dying, and saves right after each other. The short one also plays in Gothic II. With `_verify` every load is compared with the snapshot. The scripts for other options switch it off, or their reloads would not do the work that they look at |
 | `f12_ab.txt`, `levels_ab.txt`, `keep.txt` | Timings with options off and on |
 | `save_verify.txt` | The save options against the original, and the same moment saved with the options off and on; compare with `tools\samesave.py` |
 | `background.txt`, `background_stress.txt` | Saves in the background, with loads, level changes and quitting while a save is still running |
+| `slots\` | Not in the game: the folders of the saves for `KeepPreviousSave`. Stops a save, and then the repair, at every single step, and lets every call of Windows fail once. Build it with `cmake -S tests\slots`, and give it an empty folder. `quick` leaves out the stops during the repair |
 | `verify_all.txt` | Every option marked V against the original, also while playing |
 | `stutter.txt`, `stutter_places.txt` | What makes single frames slow |
 | `play_off.txt`, `play_on.txt`, `ab_new_load.txt`, `ab_loadcopy.txt` | Timings with options off and on |

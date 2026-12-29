@@ -1,5 +1,6 @@
 # KeepResources alone: off / on alternate, everything else on. Then 4 loads with options off to see the memory trend
 opts 1
+opt FastKeepWorld 0
 opt KeepResourcesOnChangeLevel 0
 load 17
 wait 5

@@ -1,5 +1,6 @@
 # every verify mode on the menu load and one F12
 opts 1
+opt FastKeepWorld 0
 opt FastLineRead 3
 opt FastGroundTraces 3
 opt FastInventoryLoad 3

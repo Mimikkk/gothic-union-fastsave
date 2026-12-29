@@ -1,4 +1,5 @@
 # every option that can be compared with the original: menu load, F12, save, level change, a walk
+opt FastKeepWorld 0
 opt FastLineRead 3
 opt FastGroundTraces 3
 opt FastInventoryLoad 3
