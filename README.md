@@ -6,18 +6,18 @@ Faster loading and saving for *Gothic I*, *Gothic II: Night of the Raven* and *T
 
 | | Gothic I | Gothic II | Archolos |
 |---|---|---|---|
-| Load from the menu | 0.79 → **0.31 s** | 1.7 → **0.58 s** | 6.9 → **1.4 s** |
-| Reload, or after dying | 0.67 → **0.15 s** | 1.3 → **0.54 s** | 3.9 → **0.7 s** |
+| Load from the menu | 0.76 → **0.29 s** | 1.2 → **0.60 s** | 6.5 → **1.4 s** |
+| Reload, or after dying | 0.69 → **0.15 s** | 1.3 → **0.09 s** | 3.9 → **0.24 s** |
 
-Version 1.8.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an NVMe SSD (Lexar NM1090). Loading now mostly depends on the disk and the processor, so it can be slower on weaker PCs. An earlier version on a laptop (i5-12500H), with other saves:
+Version 1.9.0 on a Ryzen 9 9950X3D with 64 GB RAM, a Radeon RX 7900 XTX and an NVMe SSD (Lexar NM1090). Loading now mostly depends on the disk and the processor, so it can be slower on weaker PCs. An earlier version on a laptop (i5-12500H), with other saves:
 
 | | Gothic I | Gothic II | Archolos |
 |---|---|---|---|
 | Load from the menu | 1.2 → **0.45 s** | 3.0 → **0.68 s** | 10.0 → **2.3 s** |
 | Reload, or after dying | 1.0 → **0.25 s** | 2.2 → **0.64 s** | 7.5 → **1.6 s** |
-| Game stands still while saving | 0.65 → **0.03 - 0.05 s** | not measured | 0.7 - 1.0 → **0.05 - 0.14 s** |
+| Game stands still while saving, with `SaveWhilePlaying` | 0.65 → **0.03 - 0.05 s** | not measured | 0.7 - 1.0 → **0.05 - 0.14 s** |
 
-- Saves are written in the background.
+- The game goes on when the save is complete, after about 0.05 to 0.25 seconds. If you want, it saves while you play.
 - The save that was in the slot before stays on the disk, and comes back if the game crashes or the power fails while it saves.
 - Gothic II and Archolos: Quickload and older saves of the same map keep the world and only put back what changed. Quickload then takes 0.1 - 0.2 s on a Ryzen 5 5600.
 - A small ring in the corner instead of the loading screen.
@@ -35,14 +35,14 @@ Close the game and unpack the package from the [latest release](https://github.c
 | Gothic II: Night of the Raven 2.6 with [Union](https://worldofplayers.ru/threads/40376/) | `-Gothic2-Archolos.zip` |
 | Gothic I 1.08k_mod with Union | `-Gothic1.zip` |
 
-To uninstall, delete `System\Autorun\zFastSaveLoad.dll`.
+To uninstall, delete `zFastSaveLoad.dll` and `zFastSaveLoad.d` in `System\Autorun`.
 
 ## Good to know
 
 - Tested on one PC, with more than 100 loads, saves and level changes in a row in Archolos and in Gothic I. Keep an older save in another slot anyway.
 - In 2 of about 80 early test runs the game got stuck while closing. The cause is unknown.
 - Still slow? Look at the `renderer:` lines in the log. An old GD3D11 made reloads four times slower for [one player](https://github.com/Mimikkk/gothic-union-fastsave/issues/1).
-- Each option can be switched off in `System\Gothic.ini`, section `[ZFASTSAVELOAD]`: [settings](docs/SETTINGS.md). Logs are in `System\zFastSaveLoad\`.
+- Each option can be switched off in the game, under "Union & Plugins" > "mimikkk" > "Fast Save", or in `System\Gothic.ini`: [settings](docs/SETTINGS.md). Logs are in `System\zFastSaveLoad\`.
 
 ## Build
 

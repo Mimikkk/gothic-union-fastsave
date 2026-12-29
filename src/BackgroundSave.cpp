@@ -190,6 +190,7 @@ void BackgroundSave_Wait() {
 }
 
 void BackgroundSave_OnFrame() {
+  if (SaveStandsStill()) { BackgroundSave_Wait(); return; }    // for a save that did not come from the menu or the key
   // the menu may have stood open for longer than kTimeout, and the clone waits for the game
   if (PreviousSave_GameDone()) g_started = GetTickCount();
   PreviousSave_OnFrame();

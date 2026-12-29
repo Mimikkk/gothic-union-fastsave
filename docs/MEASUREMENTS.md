@@ -99,3 +99,16 @@ than the table, look at the `renderer:` lines in the log and try a newer GD3D11 
 
 **Known problem:** in 2 of about 80 test runs the game got stuck while closing (once for 22 s, once until it was killed after
 75 s). The cause is unknown and the last 30 runs closed normally. The next start logs what the stuck run did last.
+
+## 1.9.0: DirectX 11 and DXVK, without other plugins
+
+The same PC, one run each, several games at the same time, so only roughly comparable with the tables above. GD3D11 X17.8 and DXVK, a window of 800 x 600.
+
+| | Gothic I | Gothic II | Archolos |
+|---|---|---|---|
+| First picture after a load from the menu, DXVK | 7 ms | 11 ms | 43 ms |
+| First picture after a load from the menu, GD3D11 | 83 ms | 370 ms | 679 ms |
+| The game stands still for a save (default) | 226 - 250 ms | 45 - 87 ms | 93 - 153 ms |
+
+With GD3D11 the first picture reads all visible textures from the disk (68 MB in Gothic II, 198 MB in Archolos). That is the wait at the end of a load, and a slow
+disk makes it longer. The sign in the corner now stays at "Loading..." until that is over.

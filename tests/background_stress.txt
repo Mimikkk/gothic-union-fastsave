@@ -1,5 +1,6 @@
-# many saves and loads with the defaults, with a save still running when the next step starts
+# many saves and loads with SaveWhilePlaying, with a save still running when the next step starts
 opt FastKeepWorld 0
+opt SaveWhilePlaying 1
 load 17
 wait 30
 save 11

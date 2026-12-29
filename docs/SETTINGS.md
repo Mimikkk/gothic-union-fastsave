@@ -1,6 +1,13 @@
 # Settings
 
-`System\Gothic.ini`, section `[ZFASTSAVELOAD]`; the keys appear after the first start. Edit them while the game is closed.
+In the game: settings > "Union & Plugins" > "mimikkk" > "Fast Save", with a line about each option. A change counts from the next load or save.
+
+In `System\Gothic.ini`, section `[ZFASTSAVELOAD]`: only what differs from the default is there, so the section is missing at first. Write a key from
+the table into it to change it, while the game is closed. Keys with their default and keys of old versions are removed when the game writes the file.
+
+**Safe to switch off:** everything called `Fast...` only makes the game faster, and so do `WorldCacheFile` and `KeepResources`. The game then does that work in its own way.
+**Experimental:** `FastKeepWorld`. If something in the world looks wrong after a load, switch it off first.
+**Better leave on:** `KeepPreviousSave` and `FixSkyCrash`, they protect saves and prevent a crash.
 0 = off, 1 = on, 2 = alternate per load (for measuring), 3 = on and compare every result with the original (slow, marked V).
 
 | Key | Default | What it speeds up |
@@ -26,7 +33,7 @@
 | `FastWords` (V) | 1 | Splits text into words without appending single characters |
 | `FastNpcDelete` (V) | 1 | 5,700 sleeping NPCs are deleted without loading their models first. V does not cover that skipped step |
 | `FastRoutines` (V) | 1 | Daily routines are found per NPC instead of walking the routines of all NPCs |
-| `BackgroundSave` | 1 | The game clones itself, and the clone writes the save while you go on playing. If that fails, the save is written again in the normal way |
+| `SaveWhilePlaying` | 0 | 0: the game stands still until the save is complete, so nothing you do can happen before "Game saved". 1: the game clones itself, and the clone writes the save while you go on playing. If that fails, the save is written again in the normal way. Replaces `BackgroundSave` of older versions |
 | `KeepPreviousSave` | 1 | Saving: the save that was in the slot before stays on the disk. If the game crashes or the power fails in the middle of a save, the older one is back at the next start. See [below](#the-previous-save) |
 | `FastBufferWrite` (V) | 1 | Saving: 4 million writes that do not start at a whole byte were done bit by bit |
 | `FastLogSave` (V) | 1 | Saving: log entries are found in an index instead of searching all script constants for each one. The time grew with the length of your log |
@@ -37,7 +44,7 @@
 | `FastLoadCopy` | 1 | Another thread copies the save while the old world is deleted. Gain within the noise (about 40 ms) |
 | `FastMonitorLookup` | 1 | Playing: the NVIDIA driver asks Windows for all monitors for every picture |
 | `FastNearestWaypoint` (V) | 1 | Playing: the nearest of 18,159 waypoints |
-| `SaveNotice` | 1 | A turning ring with "Saving..." and then "Game saved" in the corner |
+| `SaveNotice` | 1 | "Game saved" in the corner when the save is complete. With `SaveWhilePlaying=1` also a turning ring with "Saving..." before it |
 | `SoundCacheMB`, `SoundCacheMs` | 100, 600000 | Sounds stay in memory. With 4 GB of memory or more the engine only keeps 20 MB for 10 seconds, and reads and decodes a dialog line again (4 - 17 ms) |
 | `StutterLogMs` | 0 | Frames slower than this (for example 25) go to `stutter.csv`, with the time spent on textures, models, sounds and NPCs |
 | `WorldCacheFile` | 1 | Keeps the results of `FastGroundTraces` and `FastLightPolys` in `zFastSaveLoad\world\` (8.5 MB for the mainland), so that a menu load and a level change start with them. A changed world gets a new file; the folder can be deleted at any time |
@@ -46,7 +53,7 @@
 | `FastClassLookup` (V) | 1 | The class of each of 140,000 objects |
 | `FastSymbolLookup` (V) | 1 | Script symbols by name, also while playing |
 | `FastUpper` (V) | 1 | Capital letters, 16 at a time |
-| `LoadNotice` | 1 | No loading screen: the last picture stays, with a turning ring and "Loading...", then "Loaded". In exclusive full screen the normal loading screen is used |
+| `LoadNotice` | 1 | 1: no loading screen, the last picture stays, with a turning ring and "Loading...". "Loaded" comes when the game runs smoothly. 0: the loading screen of the game, for at least 0.6 seconds. In exclusive full screen the loading screen is always used |
 | `DeathLoad` | 1 | After dying: space loads the newest save, right arrow shows the one before it, left arrow goes back to the newest |
 | `FastFirstPicture` | 1 | After a load the game calculated half a second of the world without showing it. Now it only takes the first steps |
 | `FastKeepObjects` (V) | 1 | A reload in the same world keeps 53,000 decorations, lights and spots that are the same in the save |

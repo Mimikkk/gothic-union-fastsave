@@ -13,14 +13,14 @@ load 1
 rawsave 10
 wait 30
 opts 1
-opt BackgroundSave 0
+opt SaveWhilePlaying 0
 load 1
 rawsave 11
 wait 30
 load 1
 rawsave 12
 wait 30
-opt BackgroundSave 1
+opt SaveWhilePlaying 1
 load 1
 rawsave 13
 wait 200

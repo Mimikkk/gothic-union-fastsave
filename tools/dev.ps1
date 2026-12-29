@@ -6,10 +6,12 @@ param([switch]$Remove, [switch]$NoBuild)
 . "$PSScriptRoot\common.ps1"
 Assert-GameClosed
 if ($Remove) {
+  if (Test-Path $PluginMenu) { Remove-Item $PluginMenu -Force }
   if (Test-Path $PluginDll) { Remove-Item $PluginDll -Force; Write-Host "removed $PluginDll" } else { Write-Host "not installed" }
   return
 }
 if (-not $NoBuild) { Invoke-Build }
 New-Item -ItemType Directory -Force $Autorun | Out-Null   # a fresh Archolos install has no Autorun folder
 Copy-Item $BuildDll $PluginDll -Force
+Copy-Item $BuildMenu $PluginMenu -Force
 Write-Host "installed $PluginDll"

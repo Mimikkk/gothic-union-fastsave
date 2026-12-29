@@ -28,7 +28,7 @@ opt FastAniInit 3
 opt FastWorldLists 3
 opt FastKeepObjects 3
 opt FastHeap 3
-opt BackgroundSave 0
+opt SaveWhilePlaying 0
 load 1
 wait 60
 load 1

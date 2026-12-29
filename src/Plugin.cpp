@@ -8,6 +8,7 @@
 #include <Union/Hook.h>
 #include "DevOverride.h"
 #include <ZenGin/zGothicAPI.h>
+#include <map>
 #include <vector>
 #include <string>
 #include <algorithm>
@@ -19,7 +20,7 @@
 #include "KeepWorld.h"
 #include "Diag.h"
 
-#define ZFSL_VERSION "1.8.1-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
+#define ZFSL_VERSION "1.9.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
 
 HOOKSPACE(zFastSaveLoad_Main, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
@@ -40,7 +41,7 @@ bool g_optOn[OPT_COUNT] = {};
 const char* const g_optKeys[OPT_COUNT] = { "KeepResources", "KeepResourcesOnChangeLevel", "FastWaypoints", "FastFileRead", "FastLineRead", "FastStringMap", "FastFileWrite", "FastInfoSort",
                                             "FastRayCacheList", "FastGroundTraces", "FastInventoryLoad", "FastLightCache", "FastProtect", "FastLightPolys", "FastWaypointLoad", "FastRayTree", "FastHeap", "FastFileExists",
                                             "FastZoneSort", "FastBufferRead", "FastVarReset", "FastAniSearch", "FastWords", "FastNpcDelete", "FastRoutines",
-                                            "FastBufferWrite", "FastLogSave", "FastNameCompare", "FastMeshLookup", "FastSaveCopy", "FastFireSave", "BackgroundSave",
+                                            "FastBufferWrite", "FastLogSave", "FastNameCompare", "FastMeshLookup", "FastSaveCopy", "FastFireSave", "SaveWhilePlaying",
                                             "FastLoadCopy", "FastMonitorLookup", "FastNearestWaypoint",
                                             "FastSkip", "FastClassLookup", "FastSymbolLookup", "FastListRemove", "FastUpper", "FastKeepObjects", "FastFirstPicture", "FastConcat", "FastItemScripts", "FastScriptHooks",
                                             "FastAniInit", "FastWorldLists",
@@ -53,7 +54,7 @@ const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkau
 // Off by default: KeepResources (about 1 % faster F12, within the noise, for 13,800 held references), KeepResourcesOnChangeLevel
 // (no gain, more memory), FastWaypoints (KmLib.dll answers these lookups before us), FastFileWrite (3 writes per save).
 static const int g_optDefault[OPT_COUNT] = { 0, 0, ENG(0, 1), 1, 1, 1, ENG(0, 1), 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                            1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                                            1, 1, 1, 1, 1, 1, 0, 1, 1, 1,
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1,
                                             1,
@@ -195,10 +196,14 @@ static bool SessionBegin(Kind kind, int slot, const char* what) {
 bool OptInNextSession(int o, Kind kind) { return g_optMode[o] == 1 || g_optMode[o] == 3 || (g_optMode[o] == 2 && g_abCounter[kind] % 2 == 1); }
 
 
+static const double kLoadScreenMs = 600;
 static long long g_loadedAt = 0;
+static int g_firstFrames = 0;      // that are still in the profile of the time after a load
 static int g_loadSign = 0;         // 0 = not asked in this session, 1 = the sign is shown, 2 = the normal loading screen
 static void SessionEnd() {
-  if (g_loadSign == 1) LoadNotice_End();
+  if (g_loadSign == 1) LoadNotice_Drawn();
+  // the loading screen that somebody chose: for a moment also when the load is faster than that
+  if (g_loadSign == 2 && !g_loadNotice && g_kind == K_LOAD) while (Ms(Now() - g_sessionStart) < kLoadScreenMs) Sleep(5);
   g_loadSign = 0;
   long long total = Now() - g_sessionStart;
   Opt_SessionEnd();                        // flushes pending writes, so it belongs to the measured time
@@ -329,6 +334,9 @@ void __fastcall WriteSavegame_h(oCGame*, void*, int, int);
 auto Hook_WriteSavegame = HOOK(ENG(0x006C5250, 0x0063AD80), &WriteSavegame_h);
 struct SaveJob { oCGame* game; int slot, globals; };
 
+// Without SaveWhilePlaying nothing moves until the save is complete: what somebody does after it is surely not in it
+bool SaveStandsStill() { return !g_optMode[OPT_BackSave]; }
+
 // runs in the cloned process
 static void WriteInClone(void* arg) {
   const SaveJob& j = *(const SaveJob*)arg;
@@ -365,6 +373,9 @@ static void SaveAgain(int slot) {
 
 void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) {
   BackgroundSave_Wait();
+  // The engine marks its own camera only while it draws. A save before the first picture after a load would hold the camera as well, and in
+  // Gothic I a load of that save crashes in zCAICamera::AI_Normal: the second camera has nothing to look at
+  if (self->camVob) self->camVob->dontWriteIntoArchive = TRUE;
   bool root = SessionBegin(K_SAVE, slot, "");
   if (!root || !SaveInBackground(self, slot, globals)) {
     { TreeScope s("oCGame::WriteSavegame"); Hook_WriteSavegame(self, edx, slot, globals); }
@@ -380,8 +391,14 @@ auto Hook_MenuSave = HOOK(ENG(0x0042A2D0, 0x00428790), &MenuSave_h);
 void __fastcall MenuSave_h(void* self, void* edx, int slot) {
   SaveNotice_Hide();
   PreviousSave_FromManager(true);
+  const long long began = Now();
   Hook_MenuSave(self, edx, slot);
   PreviousSave_FromManager(false);
+  if (SaveStandsStill()) {
+    BackgroundSave_Wait();
+    const bool open = BackgroundSave_Running() || PreviousSave_Pending() || KeepWorld_Writing();
+    Diag::Log(open ? "!!! after %.0f ms save slot %d is still not complete" : "the game stood still for %.0f ms, and save slot %d is complete", Ms(Now() - began), slot);
+  }
 }
 
 void __fastcall LoadSavegame_h(oCGame*, void*, int, int);
@@ -437,10 +454,10 @@ TREE_V0(ENG(0x006C02F0, 0x00636170), WorldInit, "oCGame::WorldInit")
 TREE_V0(ENG(0x006C0D00, 0x00636BF0), NpcInit, "oCGame::NpcInit")
 void __fastcall OpenSavescreen_h(void*, void*, bool);
 auto Hook_OpenSavescreen = HOOK(ENG(0x006C2250, 0x00638080), &OpenSavescreen_h);
-void __fastcall OpenSavescreen_h(void* self, void* edx, bool a) { if (InClone()) return; TreeScope s("oCGame::OpenSavescreen"); Hook_OpenSavescreen(self, edx, a); }
+void __fastcall OpenSavescreen_h(void* self, void* edx, bool a) { if (InClone() || g_kind == K_SAVE) return; TreeScope s("oCGame::OpenSavescreen"); Hook_OpenSavescreen(self, edx, a); }
 void __fastcall CloseSavescreen_h(void*, void*);
 auto Hook_CloseSavescreen = HOOK(ENG(0x006C2630, 0x00638460), &CloseSavescreen_h);
-void __fastcall CloseSavescreen_h(void* self, void* edx) { if (InClone()) return; TreeScope s("oCGame::CloseSavescreen"); Hook_CloseSavescreen(self, edx); }
+void __fastcall CloseSavescreen_h(void* self, void* edx) { if (InClone() || g_kind == K_SAVE) return; TreeScope s("oCGame::CloseSavescreen"); Hook_CloseSavescreen(self, edx); }
 void __fastcall CloseLoadscreen_h(void*, void*);
 auto Hook_CloseLoadscreen = HOOK(ENG(0x006C2BD0, 0x00638A30), &CloseLoadscreen_h);
 void __fastcall CloseLoadscreen_h(void* self, void* edx) {
@@ -628,7 +645,7 @@ void __fastcall Render_h(void* self, void* edx) {
     Diag::Log("first picture %.0f ms after the end of the load, %.0f ms after its beginning", Ms(Now() - g_loadedAt), Ms(Now() - g_loadedAt) + g_lastSessionMs);
     g_loadedAt = 0;
     Heap_SessionEnd();
-    if (Sampler::Active()) Sampler::End("AFTER_LOAD");
+    if (Sampler::Active()) { Sampler::End("AFTER_LOAD"); Sampler::Begin(); g_firstFrames = 5; }
   }
   // frames after a load: the first one contains the engine's fixed precache wait, later ones show lazy loading
   int before = g_sessionCount;
@@ -636,6 +653,8 @@ void __fastcall Render_h(void* self, void* edx) {
   Hook_Render(self, edx);
   double ms = Ms(Now() - t0);
   if (g_sessionCount != before) ms -= g_lastSessionMs;     // another plugin loaded or saved inside this frame
+  if (g_sessionCount == before) LoadNotice_OnFrame();
+  if (g_firstFrames && !--g_firstFrames && Sampler::Active()) Sampler::End("FIRST_FRAMES");
   if (!g_row.open) return;
   if (g_row.firstFrameMs < 0) { g_row.firstFrameMs = ms; return; }
   if (ms > g_row.worstFrameMs) g_row.worstFrameMs = ms;
@@ -643,6 +662,7 @@ void __fastcall Render_h(void* self, void* edx) {
   if (++g_row.frames >= 120) FlushRow();
 }
 
+static void ReadSettings();
 int __fastcall MenuRun_h(void*, void*);
 auto Hook_MenuRun = HOOK(ENG(0x004DB9A0, 0x004CEC30), &MenuRun_h);
 int __fastcall MenuRun_h(void* self, void* edx) {
@@ -655,32 +675,81 @@ int __fastcall MenuRun_h(void* self, void* edx) {
     Diag::Log("main menu reached");
     Diag::SetPhase("main menu");
   }
+  // the menu of zFastSaveLoad.d asks for the language of the game. Union itself only knows the one of Windows
+  if (zCPar_Symbol* polish = zCMenu::menuParser ? zCMenu::menuParser->GetSymbol(zSTRING("ZFASTSAVELOAD:POLISH")) : nullptr) polish->SetValue(SaveNotice_Polish() ? 1 : 0, 0);
   KeepWorld_OnFrame();
   if (SelfTest_Active() && SelfTest_AtMenu()) return 0;    // the caller ignores the result
-  return Hook_MenuRun(self, edx);
+  const int result = Hook_MenuRun(self, edx);
+  if (!SelfTest_Active()) ReadSettings();                  // the menu of Union may have changed them
+  return result;
 }
 
 // ================================================================ settings
-// They live in Gothic.ini, section [ZFASTSAVELOAD]. zCOption::ReadInt also adds missing keys with their defaults, so
-// they show up in the file after the first run.
+// They live in Gothic.ini, section [ZFASTSAVELOAD], and in the menu of Union (menu\menu.pl makes it). A key that is not there has its default.
+// The engine keeps all of them in memory, because the menu shows 0 for a missing one, but only what differs from the default is written.
+static std::map<std::string, int> g_defaults;                // in capital letters
+static int Setting(const char* key, int def) {
+  std::string name = key;
+  for (char& c : name) c = (char)toupper((unsigned char)c);
+  g_defaults[name] = def;
+  return zoptions->ReadInt(zSTRING("ZFASTSAVELOAD"), key, def);
+}
+
+static void ReadSettings() {
+  if (!zoptions) return;
+  g_profLevel = Setting("Profiler", 0);
+  g_keepMinFreeMB = Setting("KeepResourcesMinFreeMB", 1200);
+  g_lowMemoryMB = Setting("LowMemoryWarningMB", 250);
+  g_stutterMs = Setting("StutterLogMs", 0);
+  g_saveNotice = Setting("SaveNotice", 1) != 0;
+  g_deathLoad = Setting("DeathLoad", 1) != 0;
+  g_worldCacheFile = Setting("WorldCacheFile", 1) != 0;
+  g_loadNotice = Setting("LoadNotice", 1) != 0;
+  g_soundCacheMB = Setting("SoundCacheMB", 100);
+  g_soundCacheMs = Setting("SoundCacheMs", 600000);
+  g_fixSkyCrash = Setting("FixSkyCrash", 1) != 0;
+  for (int i = 0; i < OPT_COUNT; i++) g_optMode[i] = OptSupported(i) ? Setting(g_optKeys[i], g_optDefault[i]) : 0;
+}
+void SelfTest_ReadSettings() { ReadSettings(); }
+
+// true also for the keys that only older versions know. They wrote all keys into the file, so BackgroundSave=1 there was nobody's choice
+static bool IsDefault(zCOptionEntry* entry) {
+  std::string name = entry->varName.ToChar(), value = entry->varValue.ToChar();
+  for (char& c : name) c = (char)toupper((unsigned char)c);
+  if (name == "BACKGROUNDSAVE" || name == "FASTLISTHINTS" || name == "FASTSKIPREMOVE") return true;
+  const auto known = g_defaults.find(name);
+  return known != g_defaults.end() && value == std::to_string(known->second);
+}
+int __fastcall SaveOptions_h(zCOption*, void*, zSTRING);
+auto Hook_SaveOptions = HOOK(ENG(0x004616C0, 0x0045C1E0), &SaveOptions_h);
+int __fastcall SaveOptions_h(zCOption* self, void* edx, zSTRING file) {
+  auto& sections = self->sectionList;
+  zCOptionSection* ours = nullptr;
+  int place = 0;
+  if (self == zoptions && !g_defaults.empty())
+    for (int i = 0; i < sections.numInArray; i++) if (!_stricmp(sections.parray[i]->secName.ToChar(), "ZFASTSAVELOAD")) ours = sections.parray[place = i];
+  if (!ours) return Hook_SaveOptions(self, edx, file);
+  // aside for the time of writing
+  auto& list = ours->entryList;
+  const std::vector<zCOptionEntry*> all(list.parray, list.parray + list.numInArray);
+  list.numInArray = 0;
+  for (zCOptionEntry* entry : all) if (!IsDefault(entry)) list.parray[list.numInArray++] = entry;
+  const bool empty = !list.numInArray;
+  if (empty) { for (int i = place + 1; i < sections.numInArray; i++) sections.parray[i - 1] = sections.parray[i]; sections.numInArray--; }
+  const int result = Hook_SaveOptions(self, edx, file);
+  if (empty) { for (int i = sections.numInArray++; i > place; i--) sections.parray[i] = sections.parray[i - 1]; sections.parray[place] = ours; }
+  std::copy(all.begin(), all.end(), list.parray);
+  list.numInArray = (int)all.size();
+  return result;
+}
+
 static void EnsureConfigured() {
   static bool configured = false;
   if (configured || !zoptions) return;
   configured = true;
-  if (!SelfTest_Active()) {                 // a test script sets its own switches and must not touch the ini
-    auto ini = [](const char* key, int def) { return zoptions->ReadInt(zSTRING("ZFASTSAVELOAD"), key, def); };
-    g_profLevel = ini("Profiler", 0);
-    g_keepMinFreeMB = ini("KeepResourcesMinFreeMB", 1200);
-    g_lowMemoryMB = ini("LowMemoryWarningMB", 250);
-    g_stutterMs = ini("StutterLogMs", 0);
-    g_saveNotice = ini("SaveNotice", 1) != 0;
-    g_deathLoad = ini("DeathLoad", 1) != 0;
-    g_worldCacheFile = ini("WorldCacheFile", 1) != 0;
-    g_loadNotice = ini("LoadNotice", 1) != 0;
-    g_soundCacheMB = ini("SoundCacheMB", 100);
-    g_soundCacheMs = ini("SoundCacheMs", 600000);
-    g_fixSkyCrash = ini("FixSkyCrash", 1) != 0;
-    for (int i = 0; i < OPT_COUNT; i++) { g_optMode[i] = OptSupported(i) ? ini(g_optKeys[i], g_optDefault[i]) : 0; g_optOn[i] = g_optMode[i] != 0; }
+  if (!SelfTest_Active()) {                 // a test script sets its own switches
+    ReadSettings();
+    for (int i = 0; i < OPT_COUNT; i++) g_optOn[i] = g_optMode[i] != 0;
   }
   Diag::Log("settings: %s, profiler %d, KeepResources needs %d MB free address space (%u MB free now)", OptString().c_str(), g_profLevel, g_keepMinFreeMB, FreeVA());
 }

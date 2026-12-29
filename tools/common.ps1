@@ -5,11 +5,13 @@ $Archolos  = if ($env:GOTHIC_DIR) { $env:GOTHIC_DIR } else { "C:\Program Files (
 $System    = Join-Path $Archolos "System"
 $Autorun   = Join-Path $System "Autorun"
 $PluginDll = Join-Path $Autorun "zFastSaveLoad.dll"
+$PluginMenu = Join-Path $Autorun "zFastSaveLoad.d"
 $Logs      = Join-Path $System "zFastSaveLoad"
 $Exe       = if (Test-Path (Join-Path $System "Gothic2.exe")) { "Gothic2.exe" } else { "GothicMod.exe" }
 $BuildDir  = if ($Exe -eq "Gothic2.exe") { "build" } else { "build-g1" }
 $Engine    = if ($Exe -eq "Gothic2.exe") { "G2A" } else { "G1" }
 $BuildDll  = Join-Path $Root (Join-Path $BuildDir "zFastSaveLoad.dll")
+$BuildMenu = Join-Path $Root $(if ($BuildDir -like "*g1*") { "menu\zFastSaveLoad-g1.d" } else { "menu\zFastSaveLoad-g2a.d" })   # made by menu\menu.pl
 $VsVars    = ""   # path to vcvarsall.bat; empty = find the newest Visual Studio or Build Tools with C++
 $env:PATH += ";C:\Program Files (x86)\Microsoft Visual Studio\Installer"
 

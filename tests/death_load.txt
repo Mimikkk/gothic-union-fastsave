@@ -1,5 +1,5 @@
 # after dying: older, older, back to the newest, load it; then die again and load the third save
-load 7
+load 17
 wait 120
 die
 wait 400

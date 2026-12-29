@@ -17,7 +17,7 @@ namespace GOTHIC_ENGINE {
 
 bool g_saveNotice = true;
 
-static const DWORD kLeastTurning = 900, kSavedFor = 2200, kFade = 600;
+static const DWORD kSavedFor = 2200, kFade = 600;
 
 
 static enum { N_NONE, N_SAVING, N_SAVED } g_state = N_NONE;
@@ -68,7 +68,7 @@ void SaveNotice_OnFrame() {
   if (g_state == N_NONE || !screen || InSession()) return;
   if (!g_saveNotice) { g_state = N_NONE; return; }
   const DWORD now = GetTickCount();
-  if (g_state == N_SAVING && g_finished && now - g_since >= kLeastTurning) { g_state = N_SAVED; g_since = now; }
+  if (g_state == N_SAVING && g_finished) { g_state = N_SAVED; g_since = now; }
   const DWORD age = now - g_since;
   if (g_state == N_SAVED && age >= kSavedFor) { SaveNotice_Hide(); return; }
   if (!SaveNotice_View()) return;
