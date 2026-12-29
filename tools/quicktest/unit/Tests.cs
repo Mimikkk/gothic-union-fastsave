@@ -405,7 +405,7 @@ namespace QuickTest
       var all = Session.In(Written.Select(LoadLog.Plain));
       Equal("SAVE 3 False False,SAVE 15 True False,SAVE 15 True True,LOAD 15 True False", string.Join(",", all.Select(s => $"{s.Kind} {s.Slot} {s.On} {s.InClone}")));
       Equal("False True False", $"{all[0].Cloned} {all[1].Cloned} {all[2].Cloned}", "only the game itself makes a clone:");
-      Equal("|BackgroundSave|FastBufferWrite,FastLogSave|FastFileRead,FastStringMap", string.Join("|", all.Select(s => string.Join(",", s.Worked.OrderBy(k => k, StringComparer.Ordinal)))), "options at work:");
+      Equal("|SaveWhilePlaying|FastBufferWrite,FastLogSave|FastFileRead,FastStringMap", string.Join("|", all.Select(s => string.Join(",", s.Worked.OrderBy(k => k, StringComparer.Ordinal)))), "options at work:");
       Equal("0 0 0 1", string.Join(" ", all.Select(s => s.Wrong.Count())), "results that the plugin itself calls wrong:");
       var load = new LoadLog(Written.Select(LoadLog.Plain).ToList());
       Equal("True False True", $"{load.Seen} {load.Fast} {load.Load.On}");

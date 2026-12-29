@@ -33,7 +33,7 @@ Build both before you are done with a change in `src\`.
 - **The same result as the original function**, read from its machine code, also where the original is odd. With an option at 0 the original runs.
 - **One source for both engines.** `ENG(a, b)` takes the address or the field of Gothic II or Gothic I. What only one of them has says so in `OptSupported`.
 - **The save format does not change.** A save loads without the plugin, and the other way round.
-- `BackgroundSave` writes in a clone of the process: one thread, no window, no graphics. Code that runs while a save is written asks `InClone()`.
+- `SaveWhilePlaying` writes in a clone of the process: one thread, no window, no graphics. Code that runs while a save is written asks `InClone()`.
 - Player texts are in English and Polish.
 
 ## Skills

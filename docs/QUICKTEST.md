@@ -56,6 +56,11 @@ There are also tests for savegames that were replaced, a full disk, a clone of `
 the first load after the start with and without the file of `WorldCacheFile`, savegames loaded in turn, thirty saves in the background right after a load,
 and the memory over twenty loads.
 
+`previous-...` tests `KeepPreviousSave`: saves that are cut short by the clone, a power cut, a full disk or another program. `check x` lists them.
+
+Tests that need `SaveWhilePlaying` switch it on by themselves. The others use the default, where the game waits for its save. To run them with it as well, add
+`--set SaveWhilePlaying=1`.
+
 ## Read the result
 
 ```

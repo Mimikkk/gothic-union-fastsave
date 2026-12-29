@@ -104,7 +104,7 @@ namespace QuickTest
       using (var file = File.Create(path)) MiniDumpWriteDump(process, id, file.SafeFileHandle.DangerousGetHandle(), 0x41, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
     }
 
-    /// <summary>The clones that BackgroundSave made of this game. False when there is none.</summary>
+    /// <summary>The clones that SaveWhilePlaying made of this game. False when there is none.</summary>
     public bool DumpClones(string path)
     {
       string mine;

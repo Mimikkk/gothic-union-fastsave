@@ -214,6 +214,8 @@ std::string run(const std::string& line) {
   if (name == "disk") return failDisk(rest.substr(0, rest.find(' ')), _atoi64(rest.c_str() + rest.find(' ') + 1));
   if (name == "nothreads") return refuseThreads(number != 0);
   if (name == "killclone") return killClone(number);
+  if (name == "killgame") return TerminateProcess(GetCurrentProcess(), 99), "OK";
+  if (name == "option") return option(rest);
   if (name == "sleep") return Sleep(number), "OK";
   if (name == "messages") return messages();
   if (name == "speak") return speak(number);

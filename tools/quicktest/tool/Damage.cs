@@ -130,7 +130,7 @@ namespace QuickTest
         string missing = string.Join(", ", Directory.GetFiles(good.Folder).Select(Path.GetFileName).Where(f => !File.Exists(folder + "\\" + f)));
         return missing == "" ? null : "without " + missing;
       }
-      catch (Exception e) when (e is Failure || e is IOException) { return e.Message; }
+      catch (Exception e) when (e is Failure || e is IOException || e is ArgumentException) { return e.Message; }   // the last one: a file that is cut off
     }
 
     /// <summary>Name, date and picture come from SAVEINFO.SAV and THUMB.SAV. Null when the first one was written since then.</summary>
@@ -231,9 +231,10 @@ namespace QuickTest
       bool been = Savegame.OtherMaps(copy.Start(First)).Any();
       Baseline(folder, been ? new string[0] : new[] { "other map", "wait 2", "way back", "wait 2" });
       if (!Savegame.OtherMaps(folder + @"\good").Any()) throw new Failure("the savegame has no other map, so this proves nothing");
+      UseClone();
       foreach (bool load in new[] { false, true })
       {
-        string what = "the clone of BackgroundSave dies" + (load ? ", and a load comes at once" : "");
+        string what = "the clone that writes a save dies" + (load ? ", and a load comes at once" : "");
         Play(new[] { load ? "road" : "harbour", "mess 2" });
         game.Log();
         var began = DateTime.Now;
