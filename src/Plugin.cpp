@@ -16,6 +16,7 @@
 #include "Sampler.h"
 #include "Common.h"
 #include "PreviousSave.h"
+#include "KeepWorld.h"
 #include "Diag.h"
 
 #define ZFSL_VERSION "1.8.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
@@ -44,10 +45,10 @@ const char* const g_optKeys[OPT_COUNT] = { "KeepResources", "KeepResourcesOnChan
                                             "FastSkip", "FastClassLookup", "FastSymbolLookup", "FastListRemove", "FastUpper", "FastKeepObjects", "FastFirstPicture", "FastConcat", "FastItemScripts", "FastScriptHooks",
                                             "FastAniInit", "FastWorldLists",
 #if !ENGINE_G1
-                                            "KeepPreviousSave",
+                                            "KeepPreviousSave", "FastKeepWorld",
 #endif
                                           };
-const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs" ENG("d", "");
+const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs" ENG("de", "");
 // Off by default: KeepResources (about 1 % faster F12, within the noise, for 13,800 held references), KeepResourcesOnChangeLevel
 // (no gain, more memory), FastWaypoints (KmLib.dll answers these lookups before us), FastFileWrite (3 writes per save).
 static const int g_optDefault[OPT_COUNT] = { 0, 0, ENG(0, 1), 1, 1, 1, ENG(0, 1), 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
@@ -55,7 +56,7 @@ static const int g_optDefault[OPT_COUNT] = { 0, 0, ENG(0, 1), 1, 1, 1, ENG(0, 1)
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1,
 #if !ENGINE_G1
-                                            1,
+                                            1, 1,
 #endif
                                           };
 // What the other engine does not have, or does not need. These options do not show up in Gothic.ini.
@@ -189,6 +190,10 @@ static bool SessionBegin(Kind kind, int slot, const char* what) {
   return true;
 }
 
+#if !ENGINE_G1
+bool OptInNextSession(int o, Kind kind) { return g_optMode[o] == 1 || g_optMode[o] == 3 || (g_optMode[o] == 2 && g_abCounter[kind] % 2 == 1); }
+#endif
+
 static long long g_loadedAt = 0;
 static int g_loadSign = 0;         // 0 = not asked in this session, 1 = the sign is shown, 2 = the normal loading screen
 static void SessionEnd() {
@@ -305,6 +310,7 @@ auto Hook_ObjectDeleted = HOOK(ENG(0x005AAFD0, 0x0058B4A0), &ObjectDeleted_h);
 void __cdecl ObjectDeleted_h(zCObject* o, zCClassDef* d) {
   if (g_keeping) g_keptObjs.erase(o);
   Keep_Forget(o, d);
+  KeepWorld_Deleted(o);
   Hook_ObjectDeleted(o, d);
 }
 
@@ -327,6 +333,7 @@ static void WriteInClone(void* arg) {
   const SaveJob& j = *(const SaveJob*)arg;
   g_mainThread = GetCurrentThreadId();
   Heap_EnterClone();
+  KeepWorld_EnterClone();
   g_sessionCycles = Cycles();
   g_profLevel = 0;
   g_sessionName += " (in the background)";
@@ -339,7 +346,7 @@ static void WriteInClone(void* arg) {
 
 void __fastcall CopyFromCurrent_h(void*, void*, int);
 static bool SaveInBackground(oCGame* self, int slot, int globals) {
-  if (!g_optOn[OPT_BackSave] || !globals || !self->GetGameWorld()) return false;
+  if (!g_optOn[OPT_BackSave] || !globals || !self->GetGameWorld() || KeepWorld_Saves()) return false;
   // what the original does first, with the same condition
   if (slot >= *(int*)ENG(0x0082F2C8, 0x007D1220) && slot <= *(int*)ENG(0x0082F2D0, 0x007D1224)) CopyFromCurrent_h(*(void**)((char*)self + 0x78), nullptr, slot);
   SaveJob job{ self, slot, globals };
@@ -361,7 +368,7 @@ void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) 
   if (!root || !SaveInBackground(self, slot, globals)) {
     { TreeScope s("oCGame::WriteSavegame"); Hook_WriteSavegame(self, edx, slot, globals); }
     PreviousSave_Written(globals != 0);
-    if (root && !InClone()) { SaveNotice_Begin(); if (!PreviousSave_Pending()) SaveNotice_Done(); }
+    if (root && !InClone()) { SaveNotice_Begin(); if (!PreviousSave_Pending() && !KeepWorld_Writing()) SaveNotice_Done(); }
   }
   if (root) SessionEnd();
 }
@@ -610,6 +617,7 @@ static bool WarmUp(void* self, void* edx) {
 void __fastcall Render_h(void* self, void* edx) {
   EnsureConfigured();
   Diag::LateInit();
+  KeepWorld_OnFrame();
   if (SelfTest_Active()) SelfTest_OnFrame();
   Fixes_OnFrame();
   Stutter_OnFrame(g_sessionCount);
@@ -650,6 +658,7 @@ int __fastcall MenuRun_h(void* self, void* edx) {
     Diag::Log("main menu reached");
     Diag::SetPhase("main menu");
   }
+  KeepWorld_OnFrame();
   if (SelfTest_Active() && SelfTest_AtMenu()) return 0;    // the caller ignores the result
   return Hook_MenuRun(self, edx);
 }

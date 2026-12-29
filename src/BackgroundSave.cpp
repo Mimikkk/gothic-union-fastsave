@@ -19,6 +19,7 @@
 #include <vector>
 #include "Common.h"
 #include "PreviousSave.h"
+#include "KeepWorld.h"
 #include "Diag.h"
 
 HOOKSPACE(zFastSaveLoad_Background, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
@@ -182,6 +183,7 @@ static void Finish(bool hung) {
 
 // before anything reads or changes the save folders
 void BackgroundSave_Wait() {
+  KeepWorld_Wait();
   if (!g_process || g_isClone) { PreviousSave_Wait(); return; }
   if (PreviousSave_GameDone()) g_started = GetTickCount();
   DWORD waited = GetTickCount() - g_started, left = waited < kTimeout ? kTimeout - waited : 0;
