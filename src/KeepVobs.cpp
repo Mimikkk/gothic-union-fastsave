@@ -112,6 +112,10 @@ static uint64_t Fingerprint(const void* vob, const KeepClass& c, bool twin = fal
     }
     range(kLightData + 0x18, kLightData + 0x20); range(kLightData + 0x24, kLightData + 0x38); range(kLightData + 0x3C, kLightData + 0x44);
     h = Mix(h, AT(const unsigned, vob, kLightData + 0x44) & ENG(0x0001FF3F, 0x0000FF3F));
+#if !ENGINE_G1
+    // without a list of colors nothing animates it, so another color comes from a script or a plugin and must not stay
+    if (AT(const unsigned, vob, kLightData + 0x14) < 2) h = Mix(h, AT(const unsigned, vob, kLightData + 0x20));
+#endif
   }
   else range(ENG(0x120, 0x100), c.size);
   return h;
