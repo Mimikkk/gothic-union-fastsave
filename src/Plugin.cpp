@@ -15,6 +15,7 @@
 #include <cstdio>
 #include "Sampler.h"
 #include "Common.h"
+#include "PreviousSave.h"
 #include "Diag.h"
 
 #define ZFSL_VERSION "1.8.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
@@ -41,14 +42,22 @@ const char* const g_optKeys[OPT_COUNT] = { "KeepResources", "KeepResourcesOnChan
                                             "FastBufferWrite", "FastLogSave", "FastNameCompare", "FastMeshLookup", "FastSaveCopy", "FastFireSave", "BackgroundSave",
                                             "FastLoadCopy", "FastMonitorLookup", "FastNearestWaypoint",
                                             "FastSkip", "FastClassLookup", "FastSymbolLookup", "FastListRemove", "FastUpper", "FastKeepObjects", "FastFirstPicture", "FastConcat", "FastItemScripts", "FastScriptHooks",
-                                            "FastAniInit", "FastWorldLists" };
-const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs";
+                                            "FastAniInit", "FastWorldLists",
+#if !ENGINE_G1
+                                            "KeepPreviousSave",
+#endif
+                                          };
+const char g_optLetters[OPT_COUNT + 1] = "KCWRLMFIATVDPGNOEXSBZHQYJbgnmcfwlpqkauiovhjrtUs" ENG("d", "");
 // Off by default: KeepResources (about 1 % faster F12, within the noise, for 13,800 held references), KeepResourcesOnChangeLevel
 // (no gain, more memory), FastWaypoints (KmLib.dll answers these lookups before us), FastFileWrite (3 writes per save).
 static const int g_optDefault[OPT_COUNT] = { 0, 0, ENG(0, 1), 1, 1, 1, ENG(0, 1), 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
                                             1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-                                            1, 1 };
+                                            1, 1,
+#if !ENGINE_G1
+                                            1,
+#endif
+                                          };
 // What the other engine does not have, or does not need. These options do not show up in Gothic.ini.
 bool OptSupported(int o) {
   switch (o) {
@@ -340,7 +349,9 @@ static bool SaveInBackground(oCGame* self, int slot, int globals) {
 static void SaveAgain(int slot) {
   int mode = g_optMode[OPT_BackSave];
   g_optMode[OPT_BackSave] = 0;
+  PreviousSave_TakeGameFiles();
   if (ogame) WriteSavegame_h(ogame, nullptr, slot, 1);
+  PreviousSave_PutGameFiles();
   g_optMode[OPT_BackSave] = mode;
 }
 
@@ -349,7 +360,8 @@ void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) 
   bool root = SessionBegin(K_SAVE, slot, "");
   if (!root || !SaveInBackground(self, slot, globals)) {
     { TreeScope s("oCGame::WriteSavegame"); Hook_WriteSavegame(self, edx, slot, globals); }
-    if (root && !InClone()) { SaveNotice_Begin(); SaveNotice_Done(); }
+    PreviousSave_Written(globals != 0);
+    if (root && !InClone()) { SaveNotice_Begin(); if (!PreviousSave_Pending()) SaveNotice_Done(); }
   }
   if (root) SessionEnd();
 }
@@ -357,7 +369,12 @@ void __fastcall WriteSavegame_h(oCGame* self, void* edx, int slot, int globals) 
 // CGameManager::Write_Savegame draws a frame for the picture of the save
 void __fastcall MenuSave_h(void*, void*, int);
 auto Hook_MenuSave = HOOK(ENG(0x0042A2D0, 0x00428790), &MenuSave_h);
-void __fastcall MenuSave_h(void* self, void* edx, int slot) { SaveNotice_Hide(); Hook_MenuSave(self, edx, slot); }
+void __fastcall MenuSave_h(void* self, void* edx, int slot) {
+  SaveNotice_Hide();
+  PreviousSave_FromManager(true);
+  Hook_MenuSave(self, edx, slot);
+  PreviousSave_FromManager(false);
+}
 
 void __fastcall LoadSavegame_h(oCGame*, void*, int, int);
 auto Hook_LoadSavegame = HOOK(ENG(0x006C67D0, 0x0063C2A0), &LoadSavegame_h);
@@ -448,9 +465,11 @@ void __fastcall CopyFromCurrent_h(void* self, void* edx, int slot) {
   // the game did this before it cloned itself
   if (InClone()) return;
   TreeScope s("oCSavegameManager::CopyFromCurrent");
+  PreviousSave_Protect(slot);
   if (g_kind == K_SAVE) SaveOpts_CopyBegin();
   Hook_CopyFromCurrent(self, edx, slot);
   SaveOpts_CopyEnd();
+  PreviousSave_Copied();
 }
 void __fastcall CopyToCurrent_h(void*, void*, int);
 auto Hook_CopyToCurrent = HOOK(ENG(0x00439310, 0x00435DC0), &CopyToCurrent_h);
