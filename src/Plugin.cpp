@@ -460,7 +460,18 @@ void __fastcall CopyToCurrent_h(void* self, void* edx, int slot) {
   Hook_CopyToCurrent(self, edx, slot);
   LoadCopy_End();
 }
+#if ENGINE_G1
 TREE_V0(ENG(0x00439670, 0x00436120), ClearCurrent, "oCSavegameManager::ClearCurrent")
+#else
+// A load and a new game empty the folder current before anything else. If the clone has failed, the save needs the other maps in it
+void __fastcall ClearCurrent_h(void*, void*);
+auto Hook_ClearCurrent = HOOK(0x00439670, &ClearCurrent_h);
+void __fastcall ClearCurrent_h(void* self, void* edx) {
+  BackgroundSave_Wait();
+  TreeScope s("oCSavegameManager::ClearCurrent");
+  Hook_ClearCurrent(self, edx);
+}
+#endif
 TREE_V1(ENG(0x004370F0, 0x00434100), UpdateThumbPic, "oCSavegameInfo::UpdateThumbPic", void*)
 TREE_V0(ENG(0x00663640, 0x0072E810), LogArchive, "oCLogManager::Archive")
 TREE_I1(ENG(0x00796C40, 0x006ED5C0), SaveGlobalVars, "zCParser::SaveGlobalVars", void*)
