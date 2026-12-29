@@ -74,7 +74,10 @@ The game does not stand still longer: the folders only get other names, nothing 
 stay the same.
 
 A folder `savegame5.old` only exists while the game saves. If one is left after a crash, the next start of the game repairs the slot, so
-leave it there. You can delete the `previous-` folders at any time.
+leave it there. Without the plugin, or with the option off, do that yourself if `savegame5` does not load: delete it, and rename
+`savegame5.old` to `savegame5`. A folder of your own with such a name is left alone, but then the older save of that slot is not kept.
+
+You can delete the `previous-` folders at any time.
 
 ## Gothic I
 
