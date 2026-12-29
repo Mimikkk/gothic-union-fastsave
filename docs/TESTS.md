@@ -2,6 +2,8 @@
 
 `tools\selftest.ps1` runs a script inside the game. It copies your saves and ini files first and puts them back afterwards.
 
+`tools\quicktest` runs the same scripts in hidden copies of the game, and compares the plugin with the game alone by itself: [quicktest](QUICKTEST.md).
+
 | Script in `tests\` | Checks |
 |---|---|
 | `defaults.txt` | Menu load, save, load, level change, F12 and quit with the default settings |
