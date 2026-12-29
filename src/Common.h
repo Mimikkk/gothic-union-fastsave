@@ -117,6 +117,7 @@ namespace GOTHIC_ENGINE {
   bool InClone();                          // this process is the clone that writes a save
   bool BackgroundSave_Start(int slot, void (*work)(void*), void* arg);
   bool BackgroundSave_Running();
+  bool SaveStandsStill();                  // the game waits until a save is complete
   void BackgroundSave_Wait();
   void BackgroundSave_OnFrame();
   void BackgroundSave_SetFallback(void (*saveAgain)(int slot));
@@ -139,7 +140,8 @@ namespace GOTHIC_ENGINE {
   // LoadNotice.cpp
   extern bool g_loadNotice;
   bool LoadNotice_Begin();                 // true = do not show the loading screen
-  void LoadNotice_End();
+  void LoadNotice_Drawn();                 // the load is over, and the sign waits until the game runs smoothly
+  void LoadNotice_OnFrame();
 
   // LoadCopy.cpp
   void LoadCopy_Begin();
@@ -206,4 +208,5 @@ namespace GOTHIC_ENGINE {
   bool SelfTest_Active();
   bool SelfTest_AtMenu();                  // true = the menu must not open, a load was requested
   void SelfTest_OnFrame();
+  void SelfTest_ReadSettings();            // as without a test
 }

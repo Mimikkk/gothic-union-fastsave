@@ -63,4 +63,15 @@ int __fastcall ClipToFrustum_h(void* poly, int planes) {
   return Hook_ClipToFrustum(poly, planes);
 }
 
+#if ENGINE_G1
+// ---------------------------------------------------------------- saves with a camera in them
+// A save written before the first picture after a load (another plugin can do that) holds the camera of the game. It comes back as a second
+// one without an object to move, and the game crashed. WriteSavegame_h keeps the camera out of new saves, this is for the ones that exist.
+void __fastcall CameraNormal_h(void*, void*);
+auto Hook_CameraNormal = HOOK(0x0049C990, &CameraNormal_h);
+void __fastcall CameraNormal_h(void* self, void* edx) {
+  if (*(void**)((char*)self + 0x98)) Hook_CameraNormal(self, edx);
+}
+#endif
+
 } // namespace GOTHIC_ENGINE

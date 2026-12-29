@@ -8,6 +8,10 @@
 //                            after a load it also runs in the same frame: the save shows exactly what was loaded
 //   level WORLD.ZEN WP       level change, like a oCTriggerChangeLevel would do
 //   wait N                   N rendered frames
+//   settings                 reads Gothic.ini like a game without a script
+//   ini KEY VALUE            changes a setting, like the menu
+//   saveini                  writes Gothic.ini
+//   menu NAME                opens a menu, and waits until somebody closes it
 //   die                      kills the player, like losing a fight (then load again: the usual way to play)
 //   key NAME                 space, right or left for DeathLoad, as if it was pressed
 //   inventory                opens and closes the inventory (its small world is disposed of when it closes)
@@ -70,6 +74,7 @@ void SelfTest_Init() {
 static bool Configure(const Cmd& c) {        // commands that need no running game
   if (c.op == "opts") { for (int i = 0; i < OPT_COUNT; i++) if (OptSupported(i)) g_optMode[i] = atoi(c.a.c_str()); }
   else if (c.op == "opt") { for (int i = 0; i < OPT_COUNT; i++) if (c.a == g_optKeys[i] && OptSupported(i)) g_optMode[i] = atoi(c.b.c_str()); }
+  else if (c.op == "settings") SelfTest_ReadSettings();
   else if (c.op == "profile") SelfTest_SetProfiler(atoi(c.a.c_str()));
   else if (c.op == "log") Diag::Log("SELFTEST %s", c.a.c_str());
   else if (c.op == "stutter") g_stutterMs = atoi(c.a.c_str());
@@ -199,6 +204,9 @@ static void RunCommands() {
   else if (c.op == "lowmem") g_lowMemoryMB = atoi(c.a.c_str());
   else if (c.op == "crash") *(volatile int*)0 = 1;
   else if (c.op == "crashthread") CloseHandle(CreateThread(nullptr, 0, CrashThreadProc, nullptr, 0, nullptr));
+  else if (c.op == "ini") zoptions->WriteString(zSTRING("ZFASTSAVELOAD"), c.a.c_str(), zSTRING(c.b.c_str()), 0);
+  else if (c.op == "saveini") zoptions->Save(zSTRING("Gothic.ini"));
+  else if (c.op == "menu") { if (zCMenu* menu = zCMenu::Create(zSTRING(c.a.c_str()))) { menu->Run(); menu->Release(); } }
   else if (c.op == "quit") Quit();
   else Diag::Log("SELFTEST unknown command");
 }

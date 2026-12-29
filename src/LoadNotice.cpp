@@ -24,7 +24,7 @@ namespace GOTHIC_ENGINE {
 bool g_loadNotice = true;
 
 static HANDLE g_thread = nullptr, g_wake = nullptr;
-// 0 = hidden, 1 = loading, 2 = loaded
+// 0 = hidden, 1 = loading, 3 = the load is over, but the first pictures still take long: looks like 1, 2 = loaded
 static volatile LONG g_show = 0;
 
 // Everything that the thread needs. It is made by the game and never changed afterwards
@@ -115,12 +115,15 @@ static DWORD WINAPI NoticeThread(void*) {
       if (!window) { InterlockedExchange(&g_show, 0); continue; }
     }
     const DWORD begin = GetTickCount();
-    DWORD loadedAt = 0;
+    DWORD loadedAt = 0, overAt = 0;
     bool visible = false;
     while (g_show && look == g_look) {
       MSG m;
       while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageA(&m);
       const DWORD now = GetTickCount();
+      if (g_show != 3) overAt = 0;
+      else if (!overAt) overAt = now;
+      else if (now - overAt > 5000) InterlockedCompareExchange(&g_show, 2, 3);   // no picture comes, or the PC is slow
       const bool loaded = g_show == 2;
       if (loaded && !loadedAt) loadedAt = now;
       float strength = (now - begin) / 150.0f;
@@ -184,7 +187,7 @@ static Look* MakeLook(const POINT& corner, const RECT& r) {
 // true = the sign is shown, and the loading screen is not needed
 bool LoadNotice_Begin() {
   if (!g_loadNotice) return false;
-  HWND game = GetActiveWindow();
+  HWND game = SelfTest_Active() ? hWndApp : GetActiveWindow();   // tests run without the focus
   if (!game) game = GetForegroundWindow();
   DWORD pid = 0;
   if (!game || !GetWindowThreadProcessId(game, &pid) || pid != GetCurrentProcessId()) return false;
@@ -208,6 +211,25 @@ bool LoadNotice_Begin() {
   return true;
 }
 
-void LoadNotice_End() { InterlockedCompareExchange(&g_show, 2, 1); }
+// The load is over. In the first pictures the engine and other plugins still read what they need, and nobody can play yet
+static DWORD g_lastFrame = 0;
+static int g_smooth = 0;
+static DWORD g_over = 0;
+void LoadNotice_Drawn() {
+  g_over = GetTickCount();
+  g_lastFrame = 0;
+  g_smooth = 0;
+  InterlockedCompareExchange(&g_show, 3, 1);
+}
+
+// after every picture
+void LoadNotice_OnFrame() {
+  if (g_show != 3) return;
+  const DWORD now = GetTickCount(), before = g_lastFrame;
+  g_lastFrame = now;
+  if (!before) return;
+  g_smooth = now - before < 70 ? g_smooth + 1 : 0;
+  if (g_smooth >= 3 && InterlockedCompareExchange(&g_show, 2, 3) == 3) Diag::Log("the game runs smoothly %lu ms after the end of the load, and the sign says so", now - g_over);
+}
 
 } // namespace GOTHIC_ENGINE
