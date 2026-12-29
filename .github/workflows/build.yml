@@ -1,0 +1,44 @@
+# Builds the plugin for both engines and runs every test that needs no game. Publishes nothing
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  plugin:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [G2A, G1]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Build the plugin
+        env:
+          ENGINE: ${{ matrix.engine }}
+        run: |
+          . tools/common.ps1
+          cmd /c "`"$(Find-VsVars)`" x86 >nul && cmake -S . -B build -G Ninja -DENGINE=$env:ENGINE -DCMAKE_BUILD_TYPE=Release && cmake --build build"
+          exit $LASTEXITCODE
+  quicktest:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Build quicktest
+        run: tools/quicktest/build.ps1
+      - name: Test the comparison
+        run: tools/quicktest/test.ps1
