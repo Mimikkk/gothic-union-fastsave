@@ -140,7 +140,7 @@ void PreviousSave_Protect(int slot) {
   // the clone failed, or Windows made none: the same save once more
   if (g_state == J_WRITING && g_folder == folder) { if (g_protected) Slots::Renew(folder); return; }
   g_protected = Slots::Protect(folder);
-  if (!g_protected) Diag::Log("!!! KeepPreviousSave: another program uses the folder of slot %d, so the older save cannot be kept", slot);
+  if (!g_protected) Diag::Log("!!! KeepPreviousSave: the older save of slot %d cannot be kept. Another program uses its folder, or there is a folder of yours with .old in its name", slot);
   std::string world = ogame->GetGameWorld()->worldFilename.ToChar();
   world = world.substr(world.find_last_of("/\\") + 1);
   g_files = { "SAVEHDR.SAV", "SAVEDAT.SAV", world.substr(0, world.find_last_of('.')) + ".SAV" };
@@ -268,8 +268,10 @@ void __fastcall ReadSaves_h(void* self, void* edx) {
   static bool first = true;
   if (first && g_optMode[OPT_KeepPrevious]) {
     first = false;
-    for (const Slots::Left& slot : Slots::Repair(SavesFolder()))
+    for (const Slots::Left& slot : Slots::Repair(SavesFolder())) {
+      if (!slot.unfinished && GetFileAttributesA((slot.folder + ".old").c_str()) != INVALID_FILE_ATTRIBUTES) continue;   // a copy of the player
       Diag::Log("KeepPreviousSave: %s: %s", slot.folder.c_str(), slot.unfinished ? "the last save was cut short, the older one is back" : "the last save is complete, the older one is the previous one now");
+    }
   }
   Hook_ReadSaves(self, edx);
 }
