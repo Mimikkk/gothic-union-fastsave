@@ -72,7 +72,7 @@ static bool InSlot(const char* path) {
 
 // zFILE_FILE::Create, 0 = it worked
 int __fastcall CreateFile_h(zFILE_FILE*, void*);
-auto Hook_CreateFile = HOOK(0x004439F0, &CreateFile_h);
+auto Hook_CreateFile = HOOK(ENG(0x004439F0, 0x0043FAE0), &CreateFile_h);
 int __fastcall CreateFile_h(zFILE_FILE* file, void* edx) {
   const int result = Hook_CreateFile(file, edx);
   if (!result || !Watching()) return result;
@@ -84,13 +84,13 @@ int __fastcall CreateFile_h(zFILE_FILE* file, void* edx) {
 
 // _write of its C library: everything that it writes goes through here
 int __cdecl CWrite_h(int, const void*, unsigned);
-auto Hook_CWrite = HOOK(0x007D4865, &CWrite_h);
+auto Hook_CWrite = HOOK(ENG(0x007D4865, 0x0077AF85), &CWrite_h);
 int __cdecl CWrite_h(int file, const void* data, unsigned size) {
   const int done = Hook_CWrite(file, data, size);
   if (done == (int)size || !Watching() || file <= 2) return done;
   const DWORD error = GetLastError();
   // __pioinfo: blocks of 32 files, 36 bytes each, the handle of Windows comes first
-  const char* block = ((const char**)0x00ABB7A0)[file >> 5];
+  const char* block = ((const char**)ENG(0x00ABB7A0, 0x009DEDE0))[file >> 5];
   char path[MAX_PATH] = {};
   if (block && GetFinalPathNameByHandleA(*(HANDLE*)(block + 36 * (file & 31)), path, MAX_PATH, VOLUME_NAME_NONE) && InSlot(path)) WriteFailed(path, error);
   SetLastError(error);
@@ -100,7 +100,7 @@ int __cdecl CWrite_h(int file, const void* data, unsigned size) {
 // zCTextureFileFormatInternal::WriteData. When it fails, the engine leaves the texture of the picture locked, and the next save would
 // wait for it forever
 int __fastcall WriteTexture_h(void*, void*, zFILE*, zCTextureExchange*);
-auto Hook_WriteTexture = HOOK(0x005F2A60, &WriteTexture_h);
+auto Hook_WriteTexture = HOOK(ENG(0x005F2A60, 0x005C7F30), &WriteTexture_h);
 int __fastcall WriteTexture_h(void* self, void* edx, zFILE* file, zCTextureExchange* texture) {
   const int written = Hook_WriteTexture(self, edx, file, texture);
   if (!written && g_optOn[OPT_KeepPrevious]) texture->Unlock();
@@ -278,7 +278,7 @@ void PreviousSave_PutGameFiles() {
 // ---------------------------------------------------------------- the start of the game
 // oCSavegameManager::Init reads SAVEINFO.SAV of every slot, once for the whole run
 void __fastcall ReadSaves_h(void*, void*);
-auto Hook_ReadSaves = HOOK(0x00438990, &ReadSaves_h);
+auto Hook_ReadSaves = HOOK(ENG(0x00438990, 0x004355B0), &ReadSaves_h);
 void __fastcall ReadSaves_h(void* self, void* edx) {
   static bool first = true;
   if (first && g_optMode[OPT_KeepPrevious]) {

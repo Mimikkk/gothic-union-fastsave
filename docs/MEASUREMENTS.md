@@ -1,5 +1,26 @@
 # Results
 
+The version after 1.8.1, measured on 2026-12-29 on a desktop PC (Ryzen 9 9950X3D, 64 GB RAM, Radeon RX 7900 XTX, NVMe SSD Lexar NM1090), one save for
+each game. "Without" is the plugin with all options off, the others run with the default settings. Median of 5 loads (without: 3 - 4) and 3 saves
+(without: 2). Loads from the main menu are single runs. The time goes until the end of the load; the first picture comes 5 - 30 ms later on a reload.
+
+| | Without | 1.8.1 | Now |
+|---|---|---|---|
+| Gothic I, from the main menu | 0.76 s | 0.28 s | 0.29 s |
+| Gothic I, the same save again | 0.69 s | 0.15 s | 0.15 s |
+| Gothic I, the game stands still while saving | 0.40 s | 0.03 s | 0.03 s |
+| Gothic II, from the main menu | 1.2 s | 0.56 s | 0.60 s |
+| Gothic II, the same save again | 1.3 s | 0.68 s | **0.09 s** |
+| Gothic II, the game stands still while saving | 0.72 s | 0.03 s | 0.02 s |
+| Archolos, from the main menu | 6.5 s | 1.2 s | 1.4 s |
+| Archolos, an older save again | 3.9 s | 0.81 s | **0.24 s** |
+| Archolos, a save of this session again | 4.1 s | 0.84 s | **0.15 s** |
+| Archolos, the game stands still while saving | 0.51 s | 0.02 s | 0.05 s |
+
+Gothic I has no `FastKeepWorld`, so its loads take as long as before.
+
+## Version 1.8.0
+
 Version 1.8.0, measured on 2026-12-28 on a desktop PC (Ryzen 9 9950X3D, 64 GB RAM, Radeon RX 7900 XTX, NVMe SSD Lexar NM1090), one save for
 each game. "Without" is the same build with all options off. With the options on the time goes until the first picture of the world; without
 them, in Gothic II and Archolos, only until the end of the load, so the real difference is a little larger there.

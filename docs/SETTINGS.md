@@ -66,7 +66,7 @@
 ## The previous save
 
 With `KeepPreviousSave=1` every slot has the save from before next to it: `previous-savegame5` belongs to `savegame5`, and
-`previous-quicksave` to `quicksave`. They are in the folder of the saves: `Saves`, in Archolos `saves_thechroniclesofmyrtana_motd`.
+`previous-quicksave` to `quicksave`. They are in the folder of the saves: `Saves`, with a mod in Gothic I `saves_` and its name, in Archolos `saves_thechroniclesofmyrtana_motd`.
 
 The saves take up to twice as much space (Archolos: about 23 MB per save), and for a moment while saving there is a third one of that slot.
 The game does not stand still longer: the folders only get other names, nothing is copied.
@@ -92,7 +92,6 @@ The same options and defaults, with these differences:
 | `FastWaypointLoad` | 1 | 2,784 waypoints are sorted by name once, instead of searching the place of each one |
 | `FastFileWrite` | 1 | Saving: 1.5 million small writes |
 | `FastLightPolys`, `FastRayTree`, `FastFirstPicture`, `FastScriptHooks`, `FastLogSave`, `FastNpcDelete` | - | Not there: Gothic I does not do this work |
-| `KeepPreviousSave` | - | Not there: not tested in Gothic I yet |
 | `FastKeepWorld` | - | Not there: only made for Gothic II and Archolos |
 
 The game runs in exclusive full screen by default. No other window can be seen there, so the normal loading screen is used, for a quarter of a second. In a window, the sign in the corner takes its place.
