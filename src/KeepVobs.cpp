@@ -202,18 +202,24 @@ static bool ReadChunk(void* arc, Chunk& c) {
 static void SkipBytes(void* arc, unsigned n) { ReadAhead_Skip(AT(void*, arc, 0x2C), n); }
 
 #else
-//   archiver: +24 in memory, +30 buffer, +3C binary, +50 objects by number { array, alloc, count }
+//   archiver: +24 in memory, +2C file, +30 buffer, +3C binary, +50 objects by number { array, alloc, count }
 //   buffer: +08 data, +0C position in bytes, +10 position in bits
+// Archolos reads a save from memory, Gothic II from the file.
 static const unsigned kObjects = 0x50;
 
 static bool ReadChunk(void* arc, Chunk& c) {
   void* buf = AT(void*, arc, 0x30);
-  if (!AT(int, arc, 0x24) || !AT(int, arc, 0x3C) || !buf || AT(unsigned, buf, 0x10) != AT(unsigned, buf, 0xC) * 8) return false;
-  const char* p = AT(const char*, buf, 8) + AT(unsigned, buf, 0xC);
+  const char* p = nullptr;
+  unsigned left = 0xFFFFFFFF;
+  if (!AT(int, arc, 0x3C)) return false;
+  if (!AT(int, arc, 0x24)) { if (!ReadAhead(AT(void*, arc, 0x2C), &p, &left) || left < 0x60) return false; }
+  else if (!buf || AT(unsigned, buf, 0x10) != AT(unsigned, buf, 0xC) * 8) return false;
+  else p = AT(const char*, buf, 8) + AT(unsigned, buf, 0xC);
   c.start = p;
   c.size = *(const unsigned*)p;
   c.number = *(const unsigned*)(p + 6);
-  if (c.size < 0x60 || c.size > 4096 || p[10] != '%' || p[11] || p[12] != 'z') return false;
+  // with the number of its children behind it
+  if (c.size < 0x60 || c.size > 4096 || c.size + 4 > left || p[10] != '%' || p[11] || p[12] != 'z') return false;
   c.cls = nullptr;
   for (const KeepClass& k : g_classes) if (memcmp(p + 12, k.name, k.length + 1) == 0) c.cls = &k;
   if (!c.cls) return false;
@@ -237,6 +243,7 @@ static bool ReadChunk(void* arc, Chunk& c) {
 }
 
 static void SkipBytes(void* arc, unsigned n) {
+  if (!AT(int, arc, 0x24)) { ReadAhead_Skip(AT(void*, arc, 0x2C), n); return; }
   void* buf = AT(void*, arc, 0x30);
   AT(unsigned, buf, 0xC) += n;
   AT(unsigned, buf, 0x10) = AT(unsigned, buf, 0xC) * 8;
@@ -348,9 +355,7 @@ void __fastcall Traverse_h(void* world, void* arc, void* parent) {
       ReadChunk(arc, c) && *(const int*)(c.start + c.size) == 0) {
     if (void* vob = Take(arc, c, 1)) {
       ++*(int*)0x009A4370;
-      void* buf = AT(void*, arc, 0x30);
-      AT(unsigned, buf, 0xC) += 4;
-      AT(unsigned, buf, 0x10) = AT(unsigned, buf, 0xC) * 8;
+      SkipBytes(arc, 4);
       Link(AT(char*, vob, 0x24), (char*)parent);
       NameIn(world, vob);
       return;
