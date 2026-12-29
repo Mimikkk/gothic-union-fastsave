@@ -229,6 +229,10 @@ static bool ReadChunk(void* arc, Chunk& c) {
   const char* visual = nullptr;
   for (const char* q = data + 0x57 + 10; q + 8 < end; q++) if (*q == 'v' && memcmp(q, "visual", 7) == 0) { visual = q - 10; break; }
   uint64_t h = Mix(1099511628211ull, (unsigned)(c.cls - g_classes) << 16 | *(const unsigned short*)(p + 4));
+  // The engine never sets the last bit of the flags (zCVob::ArchivePacked): it is what was on the stack, so it can differ between two saves.
+  if (end - data < 78) return false;
+  h = Mix(MixBytes(h, data, 76), *(const unsigned short*)(data + 76) & 0x7FFF);
+  data += 78;
   if (!visual) { c.hash = MixBytes(h, data, (unsigned)(end - data)); return true; }
   const char* cls = visual + 17;
   // size, number, "visual", class: a mesh has no data of its own
