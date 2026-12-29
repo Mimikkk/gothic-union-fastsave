@@ -1,4 +1,4 @@
-# Makes the menu "Union & Plugins" > "mimikkk" > "Fast Save", one file for each engine:  perl menu/menu.pl
+# Makes the menu "Union & Plugins" > "Mimikkk plugins" > "Fast Save", one file for each engine:  perl menu/menu.pl
 # The texts are in code page 1250, like all Polish texts of the game.
 # The files belong next to the DLL, in System\Autorun. Union reads them at every start.
 use strict; use warnings; use utf8;
@@ -166,25 +166,7 @@ prototype C_LINK(C_MENU_ITEM)
   onselaction[0] = SEL_ACTION_STARTMENU;
 };
 
-// Other plugins of mimikkk only need an item with a name like this one: MenuItem_Mimikkk_...
-instance MenuItem_Union_Auto_Mimikkk(C_MENU_ITEM_UNION_DEF)
-{
-  text[0]          = "mimikkk";
-  text[1]          = "Fast Save";
-  onselaction[0]   = SEL_ACTION_STARTMENU;
-  onselaction_s[0] = "zFastSaveLoad:Menu_Mimikkk";
-};
-
-instance Menu_Mimikkk(C_PAGE)
-{
-  Menu_SearchItems("*MENUITEM_MIMIKKK_*");
-};
-
-instance MenuItem_Mimikkk_Title(C_TITLE)
-{
-  text[0] = "MIMIKKK";
-};
-
+// The page "Mimikkk plugins" is in zMimikkk.d, which all plugins of Mimikkk bring along
 instance MenuItem_Mimikkk_FastSave(C_LINK)
 {
   Row              = 1;

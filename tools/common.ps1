@@ -6,6 +6,7 @@ $System    = Join-Path $Archolos "System"
 $Autorun   = Join-Path $System "Autorun"
 $PluginDll = Join-Path $Autorun "zFastSaveLoad.dll"
 $PluginMenu = Join-Path $Autorun "zFastSaveLoad.d"
+$SharedMenu = Join-Path $Autorun "zMimikkk.d"        # the page of all my plugins in the menu of Union
 $Logs      = Join-Path $System "zFastSaveLoad"
 $Exe       = if (Test-Path (Join-Path $System "Gothic2.exe")) { "Gothic2.exe" } else { "GothicMod.exe" }
 $BuildDir  = if ($Exe -eq "Gothic2.exe") { "build" } else { "build-g1" }

@@ -20,7 +20,7 @@
 #include "KeepWorld.h"
 #include "Diag.h"
 
-#define ZFSL_VERSION "1.9.0-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
+#define ZFSL_VERSION "1.9.1-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
 
 HOOKSPACE(zFastSaveLoad_Main, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
@@ -676,7 +676,8 @@ int __fastcall MenuRun_h(void* self, void* edx) {
     Diag::SetPhase("main menu");
   }
   // the menu of zFastSaveLoad.d asks for the language of the game. Union itself only knows the one of Windows
-  if (zCPar_Symbol* polish = zCMenu::menuParser ? zCMenu::menuParser->GetSymbol(zSTRING("ZFASTSAVELOAD:POLISH")) : nullptr) polish->SetValue(SaveNotice_Polish() ? 1 : 0, 0);
+  for (const char* name : { "ZFASTSAVELOAD:POLISH", "ZMIMIKKK:MIMIKKKPOLISH" })
+    if (zCPar_Symbol* polish = zCMenu::menuParser ? zCMenu::menuParser->GetSymbol(zSTRING(name)) : nullptr) polish->SetValue(SaveNotice_Polish() ? 1 : 0, 0);
   KeepWorld_OnFrame();
   if (SelfTest_Active() && SelfTest_AtMenu()) return 0;    // the caller ignores the result
   const int result = Hook_MenuRun(self, edx);

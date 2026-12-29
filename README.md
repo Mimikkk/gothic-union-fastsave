@@ -35,7 +35,7 @@ Close the game and unpack the package from the [latest release](https://github.c
 | Gothic II: Night of the Raven 2.6 with [Union](https://worldofplayers.ru/threads/40376/) | `-Gothic2-Archolos.zip` |
 | Gothic I 1.08k_mod with Union | `-Gothic1.zip` |
 
-To uninstall, delete `zFastSaveLoad.dll` and `zFastSaveLoad.d` in `System\Autorun`.
+To uninstall, delete `zFastSaveLoad.dll` and `zFastSaveLoad.d` in `System\Autorun`, and `zMimikkk.d` if no other plugin of mine is there.
 
 ## Good to know
 
@@ -44,7 +44,7 @@ To uninstall, delete `zFastSaveLoad.dll` and `zFastSaveLoad.d` in `System\Autoru
 - Tested on one PC, with more than 100 loads, saves and level changes in a row in Archolos and in Gothic I. Keep an older save in another slot anyway.
 - In 2 of about 80 early test runs the game got stuck while closing. The cause is unknown.
 - Still slow? Look at the `renderer:` lines in the log. An old GD3D11 made reloads four times slower for [one player](https://github.com/Mimikkk/gothic-union-fastsave/issues/1).
-- Each option can be switched off in the game, under "Union & Plugins" > "mimikkk" > "Fast Save", or in `System\Gothic.ini`: [settings](docs/SETTINGS.md). Logs are in `System\zFastSaveLoad\`.
+- Each option can be switched off in the game, under "Union & Plugins" > "Mimikkk plugins" > "Fast Save", or in `System\Gothic.ini`: [settings](docs/SETTINGS.md). Logs are in `System\zFastSaveLoad\`.
 
 ## Build
 

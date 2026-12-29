@@ -1,6 +1,6 @@
 # Settings
 
-In the game: settings > "Union & Plugins" > "mimikkk" > "Fast Save", with a line about each option. A change counts from the next load or save.
+In the game: settings > "Union & Plugins" > "Mimikkk plugins" > "Fast Save", with a line about each option. A change counts from the next load or save.
 
 In `System\Gothic.ini`, section `[ZFASTSAVELOAD]`: only what differs from the default is there, so the section is missing at first. Write a key from
 the table into it to change it, while the game is closed. Keys with their default and keys of old versions are removed when the game writes the file.
