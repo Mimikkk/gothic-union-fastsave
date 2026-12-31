@@ -30,6 +30,12 @@ jobs:
           . tools/common.ps1
           cmd /c "`"$(Find-VsVars)`" x86 >nul && cmake -S . -B build -G Ninja -DENGINE=$env:ENGINE -DCMAKE_BUILD_TYPE=Release && cmake --build build"
           exit $LASTEXITCODE
+      - name: Test address space checks
+        if: matrix.engine == 'G2A'
+        run: |
+          . tools/common.ps1
+          cmd /c "`"$(Find-VsVars)`" x86 >nul && cmake -S tests/address_space -B build-va -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build-va && build-va\address_space_test.exe"
+          exit $LASTEXITCODE
   quicktest:
     runs-on: windows-2022
     timeout-minutes: 30
