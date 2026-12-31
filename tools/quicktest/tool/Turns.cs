@@ -185,6 +185,7 @@ namespace QuickTest
       const int times = 30;
       if (plugin == null) { report.Skip("after-loads", "left out: the game alone saves without a clone"); return; }
       Restart(folder);
+      UseClone();
       Play(new[] { "market" });
       int slot = game.Quicksave(), good = 0;
       WaitForSave(slot);

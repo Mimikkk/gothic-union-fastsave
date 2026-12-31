@@ -328,7 +328,7 @@ namespace QuickTest
       return moment;
     }
 
-    /// <summary>Until the savegame is complete. BackgroundSave writes it with a clone of the game and says in the log when that is done. Returns the log until then.</summary>
+    /// <summary>Until the savegame is complete. SaveWhilePlaying writes it with a clone of the game and says in the log when that is done. Returns the log until then.</summary>
     List<string> WaitForSave(int slot)
     {
       game.Wait(.7);   // another thread of the plugin writes the log

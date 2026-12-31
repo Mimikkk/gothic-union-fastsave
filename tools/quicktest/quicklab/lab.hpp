@@ -14,7 +14,7 @@ template <class R = void, class... A> R call(Word address, void* self, A... args
 
 extern std::string results;   // folder for dumps
 inline HMODULE plugin() { return GetModuleHandleA("zFastSaveLoad.dll"); }   // null in a game without it
-bool clone();                 // this is the copy of the process that BackgroundSave writes a save with
+bool clone();                 // this is the copy of the process that SaveWhilePlaying writes a save with
 double now();                 // ms, the clock of .NET's Stopwatch
 extern volatile unsigned drawn;   // frames of the game since it started
 std::string text(const char* format, ...);
@@ -33,6 +33,7 @@ void takeKeyboard();                              // keys.cpp
 std::string press(const std::string& chords);     // scan codes held together, "1d+c8 3f"
 
 void hookSaves();                                 // saves.cpp
+std::string option(const std::string& rest);     // "KeepPreviousSave 0" for one of them
 std::string switches(const std::string& rest);   // switches.cpp: "0 0" for the engine alone, "1 0" for the plugin as it is set up
 bool mode(int wanted, unsigned leaveOut = 0);
 extern int currentMode;

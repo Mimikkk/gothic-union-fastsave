@@ -24,7 +24,7 @@ namespace QuickTest
       ("FastFireSave", @"fires kept: (\d+)"), ("FastLoadCopy", @"copied by another thread: (\d+)"), ("FastMonitorLookup", @"monitor lookups: fast=(\d+)"),
       ("FastSkip", @"blocks left out: (\d+)"), ("FastClassLookup", @"class lookups: fast=(\d+)"), ("FastSymbolLookup", @"symbol lookups: fast=(\d+)"), ("FastListRemove", @"list removals: fast=(\d+)"),
       ("FastKeepObjects", @"objects kept: (\d+)"), ("FastItemScripts", @"item scripts: run=\d+ copied=(\d+)"), ("FastScriptHooks", @"script hooks without the script machine: (\d+)"),
-      ("BackgroundSave", @"(zFastSaveLoad::CloneProcess)"), ("KeepResources", @"kept resources: (\d+)"),
+      ("SaveWhilePlaying", @"(zFastSaveLoad::CloneProcess)"), ("KeepResources", @"kept resources: (\d+)"),
     }.Select(p => (p.Item1, new Regex(p.Item2))).ToArray();
     public static IEnumerable<string> Keys => Proofs.Select(p => p.Key);
 

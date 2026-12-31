@@ -58,6 +58,18 @@ bool mode(int wanted, unsigned leaveOut) {
   return true;
 }
 
+std::string option(const std::string& rest) {
+  std::istringstream in(rest);
+  std::string key;
+  int value = 0;
+  in >> key >> value;
+  Options* const all = options();
+  if (!all) return "ERR the switches of the plugin are not where its .map says";
+  for (size_t i = 0; i < all->own.size(); ++i)
+    if (key == all->keys[i]) return all->own[i] = all->mode[i] = value, all->on[i] = value != 0, "OK";
+  return "ERR no such option";
+}
+
 std::string switches(const std::string& rest) {
   std::istringstream in(rest);
   int wanted = 0;
