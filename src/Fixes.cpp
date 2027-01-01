@@ -31,14 +31,11 @@ void Fixes_OnFrame() {
   DWORD now = GetTickCount();
   if (g_lowMemoryMB <= 0 || InSession() || now - lastCheck < kCheckEvery) return;
   lastCheck = now;
-  MEMORYSTATUSEX m{ sizeof(m) }; GlobalMemoryStatusEx(&m);
-  unsigned freeMB = (unsigned)(m.ullAvailVirtual >> 20);
-  if (freeMB >= 2u * g_lowMemoryMB) return;             // plenty: do not walk the address space
-  unsigned block = Diag::LargestFreeBlockMB();
-  if (freeMB >= (unsigned)g_lowMemoryMB && block >= kNeedBlockMB) return;
+  AddressSpace::Info va;
+  if (!Diag::CheckLowMemory((unsigned)g_lowMemoryMB, kNeedBlockMB, va)) return;
   if (warned && now - lastWarning < kRepeatAfter) return;
   warned = true; lastWarning = now;
-  Diag::Log("!!! low memory: %u MB of address space free, largest block %u MB (limit %d MB). Save and restart the game", freeMB, block, g_lowMemoryMB);
+  Diag::Log("!!! low memory: %u MB of address space free, largest block %u MB (limit %d MB). Save and restart the game", va.freeMB, va.largestBlockMB, g_lowMemoryMB);
   if (screen) {
     static zCOLOR red(255, 80, 60, 255);
     screen->PrintTimedCXY(zSTRING("Low memory: save and restart the game"), 10000.0f, &red);

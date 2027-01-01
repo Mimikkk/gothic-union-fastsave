@@ -2,6 +2,7 @@
 #include <Windows.h>
 #include <string>
 #include <functional>
+#include "AddressSpace.h"
 
 // Always-on diagnostics. Everything lives in System\zFastSaveLoad\:
 //   zFastSaveLoad.log   one block per load / save, warnings, crash notices
@@ -22,7 +23,11 @@ namespace Diag {
   void EnterClone();                     // breadcrumbs of a cloned process must not go into the file of the game
   void SetBeforeExit(void (*fn)());      // runs when the player leaves the game
   void RefreshModules();
-  unsigned LargestFreeBlockMB();         // walks the address space: some milliseconds at most
+  AddressSpace::Info QueryAddressSpace();               // walks the address space in one pass: some milliseconds at most
+  unsigned FreeAddressSpaceMB(unsigned verifyBelowMB);  // GlobalMemoryStatusEx fast path; walks when below limit or invalid
+  bool CheckLowMemory(unsigned limitMB, unsigned needBlockMB, AddressSpace::Info& out);
+  void SampleMinFreeVA(AddressSpace::MinTracker& tracker, unsigned verifyBelowMB);
+  void FinishMinFreeVA(AddressSpace::MinTracker& tracker);
 
   void NoteHook(unsigned addr);          // remembers what was at the address before we hook it
   const unsigned char* BeforeHook(unsigned addr);   // these 5 bytes, null if it is not ours

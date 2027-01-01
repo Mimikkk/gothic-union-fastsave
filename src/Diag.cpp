@@ -198,15 +198,40 @@ void RefreshModules() {
   g_modCount = n;
 }
 
-unsigned LargestFreeBlockMB() {
-  MEMORY_BASIC_INFORMATION mi; SIZE_T best = 0;
-  for (uintptr_t a = 0x10000; VirtualQuery((void*)a, &mi, sizeof(mi)); ) {
-    if (mi.State == MEM_FREE && mi.RegionSize > best) best = mi.RegionSize;
-    uintptr_t next = (uintptr_t)mi.BaseAddress + mi.RegionSize;
-    if (next <= a) break;
-    a = next;
-  }
-  return (unsigned)(best >> 20);
+static bool RawMemoryStatus(uint64_t& avail, uint64_t& total) {
+  MEMORYSTATUSEX ms{};
+  ms.dwLength = sizeof(ms);
+  if (!GlobalMemoryStatusEx(&ms)) return false;
+  avail = ms.ullAvailVirtual;
+  total = ms.ullTotalVirtual;
+  return true;
+}
+
+AddressSpace::Info QueryAddressSpace() {
+  return AddressSpace::Walk<uintptr_t>([](uintptr_t a, uintptr_t& base, uintptr_t& size, bool& isFree) {
+    MEMORY_BASIC_INFORMATION mi;
+    if (!VirtualQuery((void*)a, &mi, sizeof(mi))) return false;
+    base = (uintptr_t)mi.BaseAddress;
+    size = (uintptr_t)mi.RegionSize;
+    isFree = mi.State == MEM_FREE;
+    return true;
+  });
+}
+
+unsigned FreeAddressSpaceMB(unsigned verifyBelowMB) {
+  return AddressSpace::FreeMB(verifyBelowMB, RawMemoryStatus, QueryAddressSpace);
+}
+
+bool CheckLowMemory(unsigned limitMB, unsigned needBlockMB, AddressSpace::Info& out) {
+  return AddressSpace::CheckLowMemory(limitMB, needBlockMB, RawMemoryStatus, QueryAddressSpace, out);
+}
+
+void SampleMinFreeVA(AddressSpace::MinTracker& tracker, unsigned verifyBelowMB) {
+  tracker.Sample(verifyBelowMB, RawMemoryStatus, QueryAddressSpace);
+}
+
+void FinishMinFreeVA(AddressSpace::MinTracker& tracker) {
+  tracker.Finish(QueryAddressSpace);
 }
 
 static const Mod* FindMod(uintptr_t a) {
@@ -303,10 +328,10 @@ static void WriteReport() {
       Put("%s address %08X\r\n", r.ExceptionInformation[0] == 1 ? "writing" : r.ExceptionInformation[0] == 8 ? "executing" : "reading", (unsigned)r.ExceptionInformation[1]);
     Put("eax=%08X ebx=%08X ecx=%08X edx=%08X esi=%08X edi=%08X ebp=%08X esp=%08X eip=%08X\r\n",
         c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.Ebp, c.Esp, c.Eip);
-    MEMORYSTATUSEX ms{ sizeof(ms) }; GlobalMemoryStatusEx(&ms);
+    AddressSpace::Info va = QueryAddressSpace();
     PROCESS_MEMORY_COUNTERS_EX pm{}; pm.cb = sizeof(pm);
     GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof(pm));
-    Put("private memory %u MB (peak %u MB), free address space %u MB, largest free block %u MB\r\n", (unsigned)(pm.PrivateUsage >> 20), (unsigned)(pm.PeakPagefileUsage >> 20), (unsigned)(ms.ullAvailVirtual >> 20), LargestFreeBlockMB());
+    Put("private memory %u MB (peak %u MB), free address space %u MB, largest free block %u MB\r\n", (unsigned)(pm.PrivateUsage >> 20), (unsigned)(pm.PeakPagefileUsage >> 20), va.freeMB, va.largestBlockMB);
     Put("phase: %.159s\r\n", g_st->phase);
     if (g_extra) { __try { g_extra(&Put); } __except (EXCEPTION_EXECUTE_HANDLER) { Put("(options unavailable)\r\n"); } }
     Put("\r\npossible call stack (return addresses on the stack, may contain stale ones; tools\\crash.py adds names):\r\n");

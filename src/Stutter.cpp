@@ -189,10 +189,8 @@ void SoundCache_OnFrame() {
   lastCheck = now;
   char* manager = *(char**)ENG(0x0099AB30, 0x008CE9D0);
   if (!manager) return;
-  MEMORYSTATUSEX m{ sizeof(m) };
-  GlobalMemoryStatusEx(&m);
   // the larger cache must not be what uses up the address space
-  const bool enough = (m.ullAvailVirtual >> 20) > 700;
+  const bool enough = Diag::FreeAddressSpaceMB(701) > 700;
   char* caches = AT(char*, manager, 0x18);
   for (int i = 0, n = AT(int, manager, 0x20); caches && i < n; i++) {
     char* c = caches + i * 0x1C;

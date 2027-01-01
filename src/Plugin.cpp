@@ -87,7 +87,8 @@ struct Row {                             // one line of metrics.csv
   bool open = false;
   Kind kind = K_NONE; int slot = -1; std::string world, opts, local;
   double totalMs = 0, mcycles = 0, firstFrameMs = -1, worstFrameMs = 0; int frames = 0, slowFrames = 0;
-  unsigned privBefore = 0, privAfter = 0, minFreeVA = 0;
+  unsigned privBefore = 0, privAfter = 0;
+  AddressSpace::MinTracker freeVA;
   int kept = 0, keepUnused = 0;
   Stats st{};
 };
@@ -102,7 +103,7 @@ static ULONG64 Cycles() { ULONG64 c = 0; QueryThreadCycleTime(GetCurrentThread()
 bool InSession() { return g_kind != K_NONE; }
 Kind SessionKind() { return g_kind; }
 
-static unsigned FreeVA() { MEMORYSTATUSEX m{ sizeof(m) }; GlobalMemoryStatusEx(&m); return (unsigned)(m.ullAvailVirtual >> 20); }
+static unsigned FreeVAVerifyBelow() { return g_lowMemoryMB > 0 ? 2u * (unsigned)g_lowMemoryMB : 500u; }
 static unsigned PrivateMB() { PROCESS_MEMORY_COUNTERS_EX m{}; m.cb = sizeof(m); GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&m, sizeof(m)); return (unsigned)(m.PrivateUsage >> 20); }
 
 static const char* KindName(Kind k) { static const char* n[] = { "-", "LOAD", "SAVE", "LEVEL", "NEW" }; return n[k]; }
@@ -116,7 +117,7 @@ static void FlushRow() {
   char text[2048];
   _snprintf(text, sizeof(text) - 1, "%s,%s,%s,%d,%s,%s,%.1f,%.0f,%.1f,%.1f,%d,%d,%u,%u,%u,%d,%d,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%08X,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%08X,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld,%ld\n",
           r.local.c_str(), ZFSL_VERSION, KindName(r.kind), r.slot, r.world.c_str(), r.opts.c_str(), r.totalMs, r.mcycles, r.firstFrameMs, r.worstFrameMs, r.slowFrames, r.frames,
-          r.privBefore, r.privAfter, r.minFreeVA, r.kept, r.keepUnused, s.readServed, s.readFills, s.readPosBad, s.lineFast, s.lineChecked, s.lineBad,
+          r.privBefore, r.privAfter, r.freeVA.Value(), r.kept, r.keepUnused, s.readServed, s.readFills, s.readPosBad, s.lineFast, s.lineChecked, s.lineBad,
           s.fastWp, s.mapFast, s.mapBad, s.writeBuffered, s.writeBad, s.infoCount, s.infoHash, s.rayFast, s.traceHit, s.traceMiss, s.traceBad, s.invFast, s.invSlow, s.invBad,
           s.cacheSkipped, s.cacheBad, s.protectSkipped, s.protectBad, s.lightKnown, s.lightNew, s.lightBad, s.wayFast, s.wayCount, s.wayHash, s.treeFast, s.treeBad, s.heapServed, s.heapMB, s.heapBad, s.existFast, s.existMiss, s.existBad, s.zoneSorts, s.zoneBad, s.bufLines, s.bitBad, s.varResets, s.varBad, s.aniFast, s.aniBad, s.words, s.wordBad, s.npcAsleep, s.npcBad, s.rtnFast, s.rtnBad, s.bitWrites, s.bitWriteBad, s.logFast, s.logBad, s.lessBad, s.meshFast, s.meshBad, s.copySkipped, s.firesKept, s.faults);
   text[sizeof(text) - 1] = 0;
@@ -158,7 +159,7 @@ struct TreeScope {
       idx = (int)g_tree.size();
       g_tree.push_back({ depth, label, arg, t0, 0, 0 });
       Diag::Crumb("%*s%s %.60s", depth, "", label, arg);
-      unsigned va = FreeVA(); if (va < g_row.minFreeVA) g_row.minFreeVA = va;
+      Diag::SampleMinFreeVA(g_row.freeVA, FreeVAVerifyBelow());
     }
     g_tree[idx].calls++;
     g_stack.push_back(idx);
@@ -182,7 +183,7 @@ static bool SessionBegin(Kind kind, int slot, const char* what) {
   for (int i = 0; i < OPT_COUNT; i++) g_optOn[i] = OptSupported(i) && (g_optMode[i] == 1 || g_optMode[i] == 3 || (g_optMode[i] == 2 && abOn));
   g_kind = kind; g_tree.clear(); g_stack.clear();
   g_row = Row{}; g_row.open = true; g_row.kind = kind; g_row.slot = slot; g_row.world = what; g_row.opts = OptString();
-  g_row.privBefore = PrivateMB(); g_row.minFreeVA = FreeVA();
+  g_row.privBefore = PrivateMB(); Diag::SampleMinFreeVA(g_row.freeVA, FreeVAVerifyBelow());
   g_sessionName = std::string(KindName(kind)) + (slot >= 0 ? " slot " + std::to_string(slot) : std::string()) + (*what ? std::string(" ") + what : std::string());
   Opt_SessionBegin();
   Diag::RefreshModules();
@@ -219,6 +220,7 @@ static void SessionEnd() {
   SYSTEMTIME st; GetLocalTime(&st);
   char buf[64]; sprintf(buf, "%04d-%02d-%02d %02d:%02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond);
   g_row.local = buf; g_row.totalMs = g_lastSessionMs; g_row.privAfter = PrivateMB(); g_row.st = S;
+  Diag::FinishMinFreeVA(g_row.freeVA);
   if (ogame && ogame->GetGameWorld()) g_row.world = Z(((oCWorld*)ogame->GetGameWorld())->worldName);
   if (FILE* f = Diag::OpenLog()) {
     fprintf(f, "\n===== %s  %s  [%s]  TOTAL %.1f ms, %.0f million CPU cycles =====\n", buf, g_sessionName.c_str(), g_row.opts.c_str(), g_lastSessionMs, g_row.mcycles);
@@ -228,7 +230,7 @@ static void SessionEnd() {
       fputc('\n', f);
     }
     fprintf(f, "  -- memory: private %u -> %u MB, lowest free address space %u MB  kept resources: %d, unused after load: %d\n",
-            g_row.privBefore, g_row.privAfter, g_row.minFreeVA, g_row.kept, g_row.keepUnused);
+            g_row.privBefore, g_row.privAfter, g_row.freeVA.Value(), g_row.kept, g_row.keepUnused);
     Opt_WriteStats(f);
     fclose(f);
   }
@@ -252,12 +254,14 @@ static bool DerivesFrom(zCClassDef* d, zCClassDef* base) {
 
 static void KeepResources(OptId opt) {
   if (!g_optOn[opt]) return;
-  unsigned va = FreeVA();
-  if ((int)va < g_keepMinFreeMB) {
-    // 32-bit process: holding the old world's resources while the new one loads must not exhaust the address space
-    Diag::Log("KeepResources skipped: only %u MB of address space free (limit %d)", va, g_keepMinFreeMB);
-    g_optOn[opt] = false; g_row.opts = OptString();
-    return;
+  if (g_keepMinFreeMB > 0) {
+    unsigned va = Diag::FreeAddressSpaceMB((unsigned)g_keepMinFreeMB);
+    if (va < (unsigned)g_keepMinFreeMB) {
+      // 32-bit process: holding the old world's resources while the new one loads must not exhaust the address space
+      Diag::Log("KeepResources skipped: only %u MB of address space free (limit %d)", va, g_keepMinFreeMB);
+      g_optOn[opt] = false; g_row.opts = OptString();
+      return;
+    }
   }
   TreeScope s("zFastSaveLoad::KeepResources");
   g_keptObjs.clear(); g_keptProtos.clear();
@@ -752,7 +756,7 @@ static void EnsureConfigured() {
     ReadSettings();
     for (int i = 0; i < OPT_COUNT; i++) g_optOn[i] = g_optMode[i] != 0;
   }
-  Diag::Log("settings: %s, profiler %d, KeepResources needs %d MB free address space (%u MB free now)", OptString().c_str(), g_profLevel, g_keepMinFreeMB, FreeVA());
+  Diag::Log("settings: %s, profiler %d, KeepResources needs %d MB free address space (%u MB free now)", OptString().c_str(), g_profLevel, g_keepMinFreeMB, Diag::QueryAddressSpace().freeMB);
 }
 
 static void ReportExtra(Diag::PutFn put) {
