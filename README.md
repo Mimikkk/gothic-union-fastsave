@@ -64,5 +64,6 @@ More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPO
 
 - [Mimikkk](https://github.com/Mimikkk): author
 - [igorovh](https://github.com/igorovh): Quickload that keeps the world, the previous save kept in every slot, `FastKeepObjects` in Gothic II, the fix for lost maps, `quicktest`, and the description of how it works
+- [Inesteem](https://github.com/Inesteem): no more false warnings about low memory with Wine on macOS
 
 [All contributors](https://github.com/Mimikkk/gothic-union-fastsave/graphs/contributors)
