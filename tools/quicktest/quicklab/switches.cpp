@@ -12,7 +12,7 @@ struct Options {
   const char* const* keys = nullptr;
   int* mode = nullptr;
   bool* on = nullptr;
-  std::vector<int> own;   // as Gothic.ini has them
+  std::vector<int> own;  // as Gothic.ini has them
   bool is(size_t option, const char* key) const { return !std::strcmp(keys[option], key); }
 };
 
@@ -36,7 +36,8 @@ using Mode = void(__cdecl*)(int, unsigned);
 // Null as well when Gothic.ini has it off, because a call would switch it on.
 Mode quickload() {
   if (const Options* const all = options())
-    for (size_t i = 0; i < all->own.size(); ++i) if (all->is(i, "FastKeepWorld") && !all->own[i]) return nullptr;
+    for (size_t i = 0; i < all->own.size(); ++i)
+      if (all->is(i, "FastKeepWorld") && !all->own[i]) return nullptr;
   return reinterpret_cast<Mode>(GetProcAddress(plugin(), "QuickloadMode"));
 }
 }
@@ -45,7 +46,7 @@ Mode quickload() {
 // 5: every Quickload fails half way. leaveOut: shortcuts of the Quickload that stay with the engine.
 bool mode(int wanted, unsigned leaveOut) {
   currentMode = wanted;
-  if (!plugin()) return true;   // the engine is alone anyway
+  if (!plugin()) return true;  // the engine is alone anyway
   Options* const all = options();
   if (!all || (wanted > 2 && !quickload())) return false;
   for (size_t i = 0; i < all->own.size(); ++i) {

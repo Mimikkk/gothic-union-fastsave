@@ -13,10 +13,10 @@ namespace {
 constexpr Word SaveSite = 0x006C5942, LoadSite = 0x006C6D5D;
 
 struct Memory {
-  std::vector<int> symbols, values;   // places in the symbol table; as many values per symbol as it has elements
+  std::vector<int> symbols, values;  // places in the symbol table; as many values per symbol as it has elements
   std::vector<zCPar_Symbol*> owners;
-  std::vector<Word> kinds;            // number of elements, type and flags
-  Word from = 0, to = 0;              // where they are in SAVEDAT.SAV
+  std::vector<Word> kinds;  // number of elements, type and flags
+  Word from = 0, to = 0;    // where they are in SAVEDAT.SAV
 } taken, kept;
 
 using Pass = int(__fastcall*)(zCParser*, int, zCArchiver&);
@@ -25,7 +25,7 @@ Pass save, load;
 // What SaveGlobalVars picks: numbers without any flag. Texts, floats and instances are never in a savegame.
 Word kind(zCPar_Symbol* s) { return at(s, 0x20) & 0x3FFFFF; }
 bool variable(zCPar_Symbol* s) { return s && (kind(s) & 0x3FF000) == 0x2000 && s->ele; }
-int* place(zCPar_Symbol* s) { return s->ele > 1 ? s->intdata : &s->single_intdata; }   // as zCPar_Symbol::SetValue
+int* place(zCPar_Symbol* s) { return s->ele > 1 ? s->intdata : &s->single_intdata; }  // as zCPar_Symbol::SetValue
 
 // SAVEDAT.SAV is BinSafe in Gothic II, the scripts of Archolos make it ASCII. Both hold one entry after another and have
 // the functions for the position in the same slots of the virtual table.
@@ -39,7 +39,8 @@ zCArchiverGeneric* known(zCArchiver& ar) {
 std::string entry(zCArchiverGeneric* in, const char* name, const int* number) {
   if (at(in, 0) == Ascii) return std::string(name) + (number ? "=int:" + std::to_string(*number) + "\n" : "=raw:");
   Word unused = 0;
-  const int index = reinterpret_cast<int(__thiscall*)(void*, const char*, Word*, int)>(0x00521800)(at<void*>(in, 0x98), name, &unused, -1);   // the names are listed once
+  const int index =
+      reinterpret_cast<int(__thiscall*)(void*, const char*, Word*, int)>(0x00521800)(at<void*>(in, 0x98), name, &unused, -1);  // the names are listed once
   std::string out(1, char(zARC2_ID_HASH));
   out.append(reinterpret_cast<const char*>(&index), 4);
   out += char(number ? zARC2_ID_INTEGER : zARC2_ID_RAW);
@@ -58,7 +59,7 @@ bool named(zCPar_SymbolTable& table) {
     fine = std::all_of(table.table.parray, table.table.parray + size, [&](zCPar_Symbol* s) {
       if (!variable(s)) return true;
       zSTRING name = s->name;
-      return table.GetSymbol(name.Upper()) == s;   // as the engine does
+      return table.GetSymbol(name.Upper()) == s;  // as the engine does
     });
     if (!fine) log("variables: a name leads to another symbol, the engine reads them");
   }
@@ -90,12 +91,13 @@ int __fastcall saveVariables(zCParser* scripts, int edx, zCArchiver& ar) {
 // LoadGlobalVars of the engine or of zParserExtender: both only read values. Somebody else's could do more, so it has to run.
 bool understood() {
   constexpr Word Function = 0x00797170;
-  const unsigned char original[] = {0x6A, 0xFF, 0x68, 0x3B, 0xAF}, *first = beneath(Function);
+  const unsigned char original[] = { 0x6A, 0xFF, 0x68, 0x3B, 0xAF }, *first = beneath(Function);
   if (!std::memcmp(first, original, sizeof(original))) return true;
   if (*first != 0xE9) return false;
   HMODULE owner{};
   const Word to = Function + 5 + *reinterpret_cast<const int*>(first + 1);
-  return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(to), &owner) && owner == GetModuleHandleA("zParserExtender.dll");
+  return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(to), &owner) &&
+         owner == GetModuleHandleA("zParserExtender.dll");
 }
 
 bool begins(zCArchiverGeneric* in, Word where, const std::string& wanted) {
@@ -132,7 +134,7 @@ bool collect(zCPar_SymbolTable& table, zCArchiverGeneric* in) try {
   found.values = std::move(list.values);
   kept = std::move(found);
   return true;
-} catch (const std::bad_alloc&) { return false; }   // the engine reads them
+} catch (const std::bad_alloc&) { return false; }  // the engine reads them
 
 // The same savegame and the same symbols as when they were kept?
 bool fits(zCPar_SymbolTable& table, zCArchiverGeneric* in) {
@@ -173,7 +175,7 @@ struct Contents {
       ends.push_back(bytes.size());
     }
   }
-  std::pair<const char*, size_t> of(size_t i) const { return {bytes.data() + (i ? ends[i - 1] : 0), ends[i] - (i ? ends[i - 1] : 0)}; }
+  std::pair<const char*, size_t> of(size_t i) const { return { bytes.data() + (i ? ends[i - 1] : 0), ends[i] - (i ? ends[i - 1] : 0) }; }
 };
 
 // Mode 2: fast way, back to where it began, the engine's way. Nothing in the whole symbol table may differ.
@@ -199,8 +201,8 @@ int compare(zCParser* scripts, int edx, zCArchiver& ar, zCArchiverGeneric* in) {
   if (in->RestoreGetPos() != kept.to) log("WRONG place in SAVEDAT.SAV after the variables: %u, not %u", unsigned(in->RestoreGetPos()), kept.to);
   unsigned changed = 0;
   for (size_t i = 0; i < before.size(); ++i) changed += before[i] != kept.values[i];
-  log("  variables: %u wrong of %u symbols, %u bytes compared, %u of %u values were not right before; %.2f ms, the engine %.1f ms", wrong, unsigned(engine.ends.size()), unsigned(engine.bytes.size()), changed,
-    unsigned(before.size()), done - start, end - again);
+  log("  variables: %u wrong of %u symbols, %u bytes compared, %u of %u values were not right before; %.2f ms, the engine %.1f ms", wrong,
+      unsigned(engine.ends.size()), unsigned(engine.bytes.size()), changed, unsigned(before.size()), done - start, end - again);
   return result;
 }
 
@@ -216,13 +218,13 @@ int __fastcall loadVariables(zCParser* scripts, int edx, zCArchiver& ar) {
   if (checks()) return compare(scripts, edx, ar, in);
   put(kept.values);
   variablesRead();
-  in->RestoreSeek(kept.to);   // the guilds are next
+  in->RestoreSeek(kept.to);  // the guilds are next
   log("  variables: %u values in %.2f ms", unsigned(kept.values.size()), now() - start);
   return 1;
 }
 
 bool hook() {
-  const unsigned char loadCall[] = {0xE8, 0x0E, 0x04, 0x0D, 0x00};
+  const unsigned char loadCall[] = { 0xE8, 0x0E, 0x04, 0x0D, 0x00 };
   if (at<unsigned char>(reinterpret_cast<void*>(SaveSite), 0) != 0xE8 || !same(LoadSite, loadCall, 5)) return false;
   named(parser->symtab);
   save = reinterpret_cast<Pass>(call(SaveSite, reinterpret_cast<void*>(&saveVariables)));
@@ -236,5 +238,5 @@ void saved() {
 void forget() { kept = {}; }
 }
 
-const Part globals{"globals", &hook, &saved, nullptr, nullptr, nullptr, &forget};
+const Part globals{ "globals", &hook, &saved, nullptr, nullptr, nullptr, &forget };
 }

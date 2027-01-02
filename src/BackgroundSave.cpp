@@ -26,7 +26,12 @@ HOOKSPACE(zFastSaveLoad_Background, GetGameVersion() == OUR_ENGINE && ZFSL_Activ
 
 namespace GOTHIC_ENGINE {
 
-struct CloneInfo { ULONG length; HANDLE process, thread; DWORD processId, threadId; BYTE image[256]; };
+struct CloneInfo {
+  ULONG length;
+  HANDLE process, thread;
+  DWORD processId, threadId;
+  BYTE image[256];
+};
 typedef LONG(NTAPI* CloneFn)(ULONG flags, void* processSecurity, void* threadSecurity, HANDLE debugPort, CloneInfo* info);
 typedef LONG(NTAPI* TerminateFn)(HANDLE process, LONG code);
 
@@ -51,7 +56,11 @@ static auto Hook_UserName = Union::CreateHook((void*)GetProcAddress(LoadLibraryA
 BOOL WINAPI UserName_h(char* out, DWORD* size) {
   if (!g_isClone) return Hook_UserName(out, size);
   const DWORD need = (DWORD)strlen(g_user) + 1;
-  if (!out || *size < need) { *size = need; SetLastError(ERROR_INSUFFICIENT_BUFFER); return FALSE; }
+  if (!out || *size < need) {
+    *size = need;
+    SetLastError(ERROR_INSUFFICIENT_BUFFER);
+    return FALSE;
+  }
   memcpy(out, g_user, need);
   *size = need;
   return TRUE;
@@ -78,29 +87,36 @@ static void CopyShared() {
 static void RestoreShared() {
   MEMORY_BASIC_INFORMATION m{};
   if (g_sharedCopy.empty() || !VirtualQuery(g_shared, &m, sizeof(m)) || m.State != MEM_FREE) return;
-  if (VirtualAlloc(g_shared, g_sharedCopy.size(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == g_shared) memcpy(g_shared, g_sharedCopy.data(), g_sharedCopy.size());
+  if (VirtualAlloc(g_shared, g_sharedCopy.size(), MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) == g_shared)
+    memcpy(g_shared, g_sharedCopy.data(), g_sharedCopy.size());
 }
 
 // zCVertexBufferManager::ReleaseVertexBuffer. A save puts equal items together and deletes the ones that are left over, and their models
 // belong to the graphics device. The clone has none and would crash
 int __fastcall ReleaseBuffer_h(void*, void*, zCVertexBuffer*);
-static auto Hook_ReleaseBuffer = (Diag::NoteHook(ENG(0x005FC970, 0x005D17D0)), Union::CreateHook((void*)ENG(0x005FC970, 0x005D17D0), &ReleaseBuffer_h, Union::HookType::Hook_Detours));
+static auto Hook_ReleaseBuffer =
+    (Diag::NoteHook(ENG(0x005FC970, 0x005D17D0)), Union::CreateHook((void*)ENG(0x005FC970, 0x005D17D0), &ReleaseBuffer_h, Union::HookType::Hook_Detours));
 int __fastcall ReleaseBuffer_h(void* self, void* edx, zCVertexBuffer* buffer) { return g_isClone ? 1 : Hook_ReleaseBuffer(self, edx, buffer); }
 
 // Scripts of the game run machine code from normal memory. The game is allowed to, but this permission is not inherited.
 static void AllowScriptCode() {
-  typedef LONG(NTAPI* SetFn)(HANDLE, ULONG, void*, ULONG);
+  typedef LONG(NTAPI * SetFn)(HANDLE, ULONG, void*, ULONG);
   static SetFn set = (SetFn)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtSetInformationProcess");
   // ProcessExecuteFlags, MEM_EXECUTE_OPTION_ENABLE
   ULONG flags = 2;
   if (set) set(GetCurrentProcess(), 0x22, &flags, sizeof(flags));
 }
 
-static TerminateFn Terminate() { static TerminateFn f = (TerminateFn)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtTerminateProcess"); return f; }
+static TerminateFn Terminate() {
+  static TerminateFn f = (TerminateFn)GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtTerminateProcess");
+  return f;
+}
 
 // The clone cannot write a normal crash report (that needs a second thread): log the place and the return addresses.
 // It may be unable to open files, so the text goes through shared memory and the game writes it to the log.
-struct Note { char text[2000]; };
+struct Note {
+  char text[2000];
+};
 static Note* g_note = nullptr;
 
 static void CreateNote() {
@@ -122,14 +138,17 @@ static int LogFault(EXCEPTION_POINTERS* ep) {
   }
   HANDLE probe = CreateFileA((Diag::Dir() + "clone.tmp").c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   DWORD error = probe == INVALID_HANDLE_VALUE ? GetLastError() : 0;
-  if (g_note) sprintf(g_note->text, "probe %lu, exception %08lX at %08X (address %08X), code addresses on the stack:%s", error,
-            r.ExceptionCode, (unsigned)r.ExceptionAddress, r.NumberParameters > 1 ? (unsigned)r.ExceptionInformation[1] : 0, stack);
+  if (g_note)
+    sprintf(g_note->text, "probe %lu, exception %08lX at %08X (address %08X), code addresses on the stack:%s", error, r.ExceptionCode,
+            (unsigned)r.ExceptionAddress, r.NumberParameters > 1 ? (unsigned)r.ExceptionInformation[1] : 0, stack);
   return EXCEPTION_EXECUTE_HANDLER;
 }
 
 static bool Run(void (*work)(void*), void* arg) {
-  __try { work(arg); return true; }
-  __except (LogFault(GetExceptionInformation())) { return false; }
+  __try {
+    work(arg);
+    return true;
+  } __except (LogFault(GetExceptionInformation())) { return false; }
 }
 
 // true = a clone is writing the save. The clone itself never returns from here.
@@ -173,8 +192,13 @@ static void Finish(bool hung) {
   GetExitCodeProcess(g_process, &code);
   CloseHandle(g_process);
   g_process = nullptr;
-  if (PreviousSave_CloneDone(code == kDone)) { SaveNotice_Done(); Diag::Log("save slot %d was written in the background, done after %lu ms", g_slot, ms); return; }
-  Diag::Log("!!! BackgroundSave: the save of slot %d %s (exit code %lX after %lu ms), saving again in the normal way", g_slot, hung ? "hung" : "failed", code, ms);
+  if (PreviousSave_CloneDone(code == kDone)) {
+    SaveNotice_Done();
+    Diag::Log("save slot %d was written in the background, done after %lu ms", g_slot, ms);
+    return;
+  }
+  Diag::Log("!!! BackgroundSave: the save of slot %d %s (exit code %lX after %lu ms), saving again in the normal way", g_slot, hung ? "hung" : "failed", code,
+            ms);
   if (g_note && g_note->text[0]) Diag::Log("    %s", g_note->text);
   if (g_saveAgain) g_saveAgain(g_slot);
 }
@@ -182,7 +206,10 @@ static void Finish(bool hung) {
 // before anything reads or changes the save folders
 void BackgroundSave_Wait() {
   KeepWorld_Wait();
-  if (!g_process || g_isClone) { PreviousSave_Wait(); return; }
+  if (!g_process || g_isClone) {
+    PreviousSave_Wait();
+    return;
+  }
   if (PreviousSave_GameDone()) g_started = GetTickCount();
   DWORD waited = GetTickCount() - g_started, left = waited < kTimeout ? kTimeout - waited : 0;
   Finish(WaitForSingleObject(g_process, left) != WAIT_OBJECT_0);
@@ -190,7 +217,10 @@ void BackgroundSave_Wait() {
 }
 
 void BackgroundSave_OnFrame() {
-  if (SaveStandsStill()) { BackgroundSave_Wait(); return; }    // for a save that did not come from the menu or the key
+  if (SaveStandsStill()) {
+    BackgroundSave_Wait();
+    return;
+  }  // for a save that did not come from the menu or the key
   // the menu may have stood open for longer than kTimeout, and the clone waits for the game
   if (PreviousSave_GameDone()) g_started = GetTickCount();
   PreviousSave_OnFrame();
@@ -199,4 +229,4 @@ void BackgroundSave_OnFrame() {
   if (ended || GetTickCount() - g_started > kTimeout) Finish(!ended);
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

@@ -39,10 +39,16 @@ struct ItemKind {
 static std::unordered_map<int, std::unique_ptr<ItemKind>> g_kinds;
 
 // the same for the functions of FastScriptHooks, with all texts before them
-struct ItemFunction : ItemKind { int function; zSTRING textsBefore[std::size(kTexts)]; };
+struct ItemFunction : ItemKind {
+  int function;
+  zSTRING textsBefore[std::size(kTexts)];
+};
 static std::unordered_map<int, std::unique_ptr<ItemFunction>> g_functions;
 
-void ItemScripts_Forget() { g_kinds.clear(); g_functions.clear(); }
+void ItemScripts_Forget() {
+  g_kinds.clear();
+  g_functions.clear();
+}
 
 // the numbers, and whether all texts but the name are empty
 static bool Numbers(void* item, unsigned char* out) {
@@ -60,7 +66,8 @@ static bool SameText(zSTRING& a, zSTRING& b) { return a.Length() == b.Length() &
 int __fastcall CreateInstance_h(void*, void*, int, void*);
 static auto Hook_CreateInstance = Union::CreateHook((void*)ENG(0x00792FA0, 0x006E9BE0), &CreateInstance_h, Union::HookType::Hook_Detours);
 int __fastcall CreateInstance_h(void* self, void* edx, int index, void* fields) {
-  if ((unsigned)_ReturnAddress() != ENG(0x00711CA0, 0x0067173F) || !g_optOn[OPT_ItemScripts] || !InSession() || !IsMainThread() || SessionKind() == K_SAVE) return Hook_CreateInstance(self, edx, index, fields);
+  if ((unsigned)_ReturnAddress() != ENG(0x00711CA0, 0x0067173F) || !g_optOn[OPT_ItemScripts] || !InSession() || !IsMainThread() || SessionKind() == K_SAVE)
+    return Hook_CreateInstance(self, edx, index, fields);
   // the item itself: the class C_ITEM of the scripts starts at +120
   char* item = (char*)fields;
   unsigned char now[kSize];
@@ -94,16 +101,13 @@ int __fastcall CreateInstance_h(void* self, void* edx, int index, void* fields) 
   if (known) {
     ItemKind& k = *it->second;
     bool same = memcmp(after, k.after, kSize) == 0;
-    for (size_t i = 0; i < std::size(kTexts); i++) {
-      same &= SameText(*(zSTRING*)(item + kTexts[i]), k.texts[i]);
-    }
+    for (size_t i = 0; i < std::size(kTexts); i++) { same &= SameText(*(zSTRING*)(item + kTexts[i]), k.texts[i]); }
     if (!same && S.itemBad++ < 20) {
       int at = 0;
       while (at < kSize && after[at] == k.after[at]) at++;
       Diag::Log("!!! FastItemScripts: %s differs at +%X", parser->symtab.table[index]->name.ToChar(), at + kFields);
     }
-  }
-  else if (empty && it == g_kinds.end()) {
+  } else if (empty && it == g_kinds.end()) {
     auto k = std::make_unique<ItemKind>();
     k->nameBefore = nameBefore;
     memcpy(k->before, now, kSize);
@@ -126,10 +130,13 @@ static bool OnlyCalculates(int function, int depth = 0) {
   auto it = known.find(function);
   if (it != known.end()) return it->second;
   auto& table = parser->symtab.table;
-  if (depth > 6 || function < 0 || function >= table.GetNum() || table[function]->type != zPAR_TYPE_FUNC || (table[function]->flags & zPAR_FLAG_EXTERNAL)) return false;
+  if (depth > 6 || function < 0 || function >= table.GetNum() || table[function]->type != zPAR_TYPE_FUNC || (table[function]->flags & zPAR_FLAG_EXTERNAL))
+    return false;
   // functions by the place of their code
   static std::unordered_map<int, int> byPlace;
-  if (byPlace.empty()) for (int i = 0; i < table.GetNum(); i++) if (table[i]->type == zPAR_TYPE_FUNC && !(table[i]->flags & zPAR_FLAG_EXTERNAL)) byPlace.emplace(table[i]->single_intdata, i);
+  if (byPlace.empty())
+    for (int i = 0; i < table.GetNum(); i++)
+      if (table[i]->type == zPAR_TYPE_FUNC && !(table[i]->flags & zPAR_FLAG_EXTERNAL)) byPlace.emplace(table[i]->single_intdata, i);
   const unsigned char* code = parser->stack.stack;
   int at = table[function]->single_intdata, furthest = 0;
   bool fine = true;
@@ -144,13 +151,15 @@ static bool OnlyCalculates(int function, int depth = 0) {
       const bool text = name && (!strncmp(name, "CS", 2) && name[2] >= '2' && name[2] <= '9' && !name[3] || !strcmp(name, "I2S"));
       fine = text || (target != byPlace.end() && OnlyCalculates(target->second, depth + 1));
       at += 4;
-    }
-    else if (op == 62) fine = false;
-    else if (op == 75 || op == 76) { if (number > furthest) furthest = number; at += 4; }
-    else if (op == 64 || op == 65 || op == 67 || op == 80) at += 4;
+    } else if (op == 62) fine = false;
+    else if (op == 75 || op == 76) {
+      if (number > furthest) furthest = number;
+      at += 4;
+    } else if (op == 64 || op == 65 || op == 67 || op == 80) at += 4;
     else if (op == 245) at += 5;
-    else if (op == 60) { if (here >= furthest) break; }
-    else if (op > 33 && op != 70 && op != 71 && op != 72 && op != 73 && op != 74) fine = false;
+    else if (op == 60) {
+      if (here >= furthest) break;
+    } else if (op > 33 && op != 70 && op != 71 && op != 72 && op != 73 && op != 74) fine = false;
   }
   known[function] = fine;
   return fine;
@@ -209,13 +218,13 @@ bool ItemScripts_Function(void* object, int function, int handler) {
     bool same = !memcmp(after, it->second->after, kSize);
     for (size_t i = 0; i < std::size(kTexts); i++) same &= SameText(text(i), it->second->texts[i]);
     if (!same && S.functionsBad++ < 20) Diag::Log("!!! FastScriptHooks: %s gives another result", parser->symtab.table[function]->name.ToChar());
-  }
-  else if (it == g_functions.end()) g_functions.emplace(instance, std::move(k));
+  } else if (it == g_functions.end()) g_functions.emplace(instance, std::move(k));
   return true;
 }
 
 void ItemScripts_WriteStats(FILE* f) {
   fprintf(f, "     functions of items: run=%ld copied=%ld BAD=%ld\n", S.functionsRun, S.functionsFast, S.functionsBad);
-  fprintf(f, "     item scripts: run=%ld copied=%ld BAD=%ld\n", S.itemRun, S.itemFast, S.itemBad); }
+  fprintf(f, "     item scripts: run=%ld copied=%ld BAD=%ld\n", S.itemRun, S.itemFast, S.itemBad);
+}
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

@@ -15,34 +15,36 @@ namespace quickload::writing {
 bool on, whole, frames;
 std::string fileOf(const zSTRING& name) {
   zFILE* file = zfactory->CreateZFile(name);
-  std::string path = static_cast<zFILE_FILE*>(file)->zFILE_FILE::GetFullPath().ToChar();   // the one of zFILE_VDFS leaves out the game's folder
+  std::string path = static_cast<zFILE_FILE*>(file)->zFILE_FILE::GetFullPath().ToChar();  // the one of zFILE_VDFS leaves out the game's folder
   delete file;
   return path;
 }
 
 namespace {
 struct Job {
-  std::string current, folder;      // savegames\current, savegames\savegameNN
-  std::string path;                 // of the world
-  std::string scripts;              // SAVEDAT.SAV
-  std::vector<std::string> files;   // without all of these it is no savegame
+  std::string current, folder;     // savegames\current, savegames\savegameNN
+  std::string path;                // of the world
+  std::string scripts;             // SAVEDAT.SAV
+  std::vector<std::string> files;  // without all of these it is no savegame
   World world;
   blocks::Bytes out;
 };
 std::unique_ptr<Job> job;
-std::thread* worker;       // never destroyed: the process may end first
-HANDLE rest;               // the game thread has written its files as well
-zCBuffer* text;            // SAVEDAT.SAV, kept for the next save
+std::thread* worker;  // never destroyed: the process may end first
+HANDLE rest;          // the game thread has written its files as well
+zCBuffer* text;       // SAVEDAT.SAV, kept for the next save
 zCArchiver* textArchive;
-std::atomic<bool> failed, safe;   // the last savegame, until the player is told
-std::string lastFolder, lastWorld;         // of the last save
+std::atomic<bool> failed, safe;     // the last savegame, until the player is told
+std::string lastFolder, lastWorld;  // of the last save
 std::vector<unsigned long long> lastFiles;
 
 // Where scripts print. What is printed into the screen itself never shows, zCView::Blit 0x7A63C0 leaves it out.
 zCView* page() { return ogame ? ogame->array_view[oCGame::GAME_VIEW_SCREEN] : nullptr; }
 
 std::vector<unsigned long long> look() {
-  try { return Slots::Look(lastFolder, {"SAVEHDR.SAV", "SAVEDAT.SAV", lastWorld}); } catch (const std::bad_alloc&) { return {}; }
+  try {
+    return Slots::Look(lastFolder, { "SAVEHDR.SAV", "SAVEDAT.SAV", lastWorld });
+  } catch (const std::bad_alloc&) { return {}; }
 }
 bool finish(Job* j) {
   const double start = now();
@@ -50,7 +52,9 @@ bool finish(Job* j) {
   bool ok = true;
   Slots::g_trouble = {};
   if (!j->path.empty()) {
-    try { compose(j->world, j->out); } catch (const std::bad_alloc&) { ok = false; }
+    try {
+      compose(j->world, j->out);
+    } catch (const std::bad_alloc&) { ok = false; }
     composed = now();
     ok = ok && !j->out.lost && Slots::Store(j->path, j->out.data(), j->out.size());
   }
@@ -61,11 +65,12 @@ bool finish(Job* j) {
   const double continued = now();
   if (!j->scripts.empty()) ok = Slots::Store(j->scripts, text->buffer, text->size_byte) && ok;
   unsigned copies = 0;
-  ok = Slots::CopyRest(j->current, j->folder, j->files, copies) && ok;   // what this save did not write: other worlds, plugins
+  ok = Slots::CopyRest(j->current, j->folder, j->files, copies) && ok;  // what this save did not write: other worlds, plugins
   const double copied = now();
   ok = ok && Slots::Complete(j->folder, j->files) && Slots::Retire(j->folder);
-  log("%s: composed %u bytes in %.1f, written in %.1f, waited %.1f, scripts and %u copies in %.1f, made safe in %.1f ms", ok ? "in the background" : "WRONG: the savegame could not be written", size, composed - start, stored - composed,
-    continued - stored, copies, copied - continued, now() - copied);
+  log("%s: composed %u bytes in %.1f, written in %.1f, waited %.1f, scripts and %u copies in %.1f, made safe in %.1f ms",
+      ok ? "in the background" : "WRONG: the savegame could not be written", size, composed - start, stored - composed, continued - stored, copies,
+      copied - continued, now() - copied);
   if (Slots::g_trouble.step) log("  %s failed at first: %s %u", j->folder.c_str(), Slots::g_trouble.step, unsigned(Slots::g_trouble.error));
   return ok;
 }
@@ -76,16 +81,18 @@ void work(Job* j) {
       lastFiles = look();
       return;
     }
-  } catch (const std::exception&) {}   // no memory
+  } catch (const std::exception&) {}  // no memory
   WaitForSingleObject(rest, INFINITE);
-  try { Slots::BringBack(j->folder); } catch (const std::exception&) {}   // Slots::Repair does it in the next game
+  try {
+    Slots::BringBack(j->folder);
+  } catch (const std::exception&) {}  // Slots::Repair does it in the next game
   failed = true;
 }
 bool launch() {
   ResetEvent(rest);
   try {
     worker = new std::thread(work, job.get());
-  } catch (const std::exception&) { return false; }   // no room for another thread: its stack takes 8 MB in one piece
+  } catch (const std::exception&) { return false; }  // no room for another thread: its stack takes 8 MB in one piece
   SetThreadPriority(worker->native_handle(), THREAD_PRIORITY_BELOW_NORMAL);
   return true;
 }
@@ -98,7 +105,8 @@ void launchLast() {
 }
 
 std::string folderOf(oCSavegameManager* manager, int slot) {
-  const std::string path = fileOf(zSTRING((std::string(zoptions->GetDirString(zTOptionPaths(2)).ToChar()) + manager->GetSlotDirName(slot).ToChar() + "\\X.SAV").c_str()));
+  const std::string path =
+      fileOf(zSTRING((std::string(zoptions->GetDirString(zTOptionPaths(2)).ToChar()) + manager->GetSlotDirName(slot).ToChar() + "\\X.SAV").c_str()));
   return path.substr(0, path.find_last_not_of("\\/", path.find_last_of("\\/")) + 1);
 }
 
@@ -106,7 +114,7 @@ std::string folderOf(oCSavegameManager* manager, int slot) {
 // The function itself runs, scripts with LeGo save their part at its end.
 using First = int(__cdecl*)(const char*, void*);
 First firstFile;
-bool nothing;   // it finds no file to copy
+bool nothing;  // it finds no file to copy
 int __cdecl findFirst(const char* pattern, void* found) { return nothing ? -1 : firstFile(pattern, found); }
 using Copy = void(__fastcall*)(oCSavegameManager*, int, int);
 Copy copy;
@@ -121,12 +129,12 @@ void __fastcall copyFromCurrent(oCSavegameManager* manager, int edx, int slot) {
   job = std::make_unique<Job>();
   job->current = folderOf(manager, -1);
   job->folder = folder;
-  job->files = {"SAVEHDR.SAV", "SAVEINFO.SAV", "SAVEDAT.SAV", lastWorld};
+  job->files = { "SAVEHDR.SAV", "SAVEINFO.SAV", "SAVEDAT.SAV", lastWorld };
   nothing = true;
   copy(manager, edx, slot);
   nothing = false;
   PreviousSave_Taken();
-  extras::begin();   // scripts ran at the end of it, from here on nobody changes a constant text
+  extras::begin();  // scripts ran at the end of it, from here on nobody changes a constant text
 }
 
 // SAVEDAT.SAV goes into memory, the other thread writes it.
@@ -140,10 +148,10 @@ zCArchiver* __fastcall createScripts(void* factory, int edx, const zSTRING& name
   text->pos_byte = text->pos_bit = text->size_byte = text->size_bit = 0;
   return textArchive = zarcFactory->CreateArchiverWrite(text, zTArchiveMode(kind), savegame, flags);
 }
-void(__fastcall* closeArchive)(zCArchiver*);   // of KmLib.dll
+void(__fastcall* closeArchive)(zCArchiver*);  // of KmLib.dll
 void __fastcall closeScripts(zCArchiver* ar) {
   if (ar && ar == textArchive) {
-    ar->Close();   // the buffer is ours and stays
+    ar->Close();  // the buffer is ours and stays
     textArchive = nullptr;
   } else if (closeArchive) closeArchive(ar);
   else ar->Close();
@@ -152,10 +160,10 @@ void __fastcall closeScripts(zCArchiver* ar) {
 using Set = void(__fastcall*)(oCSavegameManager*, int, int, oCSavegameInfo*);
 Set setInfo;
 void __fastcall writeInfo(oCSavegameManager* manager, int edx, int slot, oCSavegameInfo* info) {
-  if (extras::again) return;   // zUtilities does it with the right name
+  if (extras::again) return;  // zUtilities does it with the right name
   setInfo(manager, edx, slot, info);
   if (job && !worker) launchLast();
-  SetEvent(rest);   // a savegame from the menu ends here
+  SetEvent(rest);  // a savegame from the menu ends here
 }
 }
 
@@ -218,11 +226,11 @@ void join() {
 // The engine closes these only when the words end, so they stood in the place of the savegame for some seconds.
 void hush() {
   if (!ogame) return;
-  for (int i : {oCGame::GAME_VIEW_CONVERSATION, oCGame::GAME_VIEW_AMBIENT, oCGame::GAME_VIEW_CINEMA, oCGame::GAME_VIEW_NOISE}) {
+  for (int i : { oCGame::GAME_VIEW_CONVERSATION, oCGame::GAME_VIEW_AMBIENT, oCGame::GAME_VIEW_CINEMA, oCGame::GAME_VIEW_NOISE }) {
     zCView* const view = ogame->array_view[i];
     if (!view || !(view->isOpen || view->continueOpen || view->continueClose)) continue;
     view->Close();
-    view->timeClose = 2;   // at once and not smaller with every frame
+    view->timeClose = 2;  // at once and not smaller with every frame
     view->UpdateClose();
   }
   if (page())
@@ -242,17 +250,18 @@ bool frame() {
 }
 
 bool hook() {
-  const unsigned char loop[] = {0x68, 0x00, 0xFA, 0x00, 0x00}, none[] = {0x83, 0xC4, 0x10, 0x83, 0xFD, 0xFF, 0x89, 0x44, 0x24, 0x14, 0x0F, 0x84, 0xBD, 0x00, 0x00, 0x00};
+  const unsigned char loop[] = { 0x68, 0x00, 0xFA, 0x00, 0x00 },
+                      none[] = { 0x83, 0xC4, 0x10, 0x83, 0xFD, 0xFF, 0x89, 0x44, 0x24, 0x14, 0x0F, 0x84, 0xBD, 0x00, 0x00, 0x00 };
   if (!same(0x0044893E, loop, 5) || !same(0x00448948, none, 16)) {
     log("copying a savegame belongs to somebody else");
     return false;
   }
-  for (Word site : {0x006C5374u, 0x0042A5F0u, 0x006C5884u, 0x00448931u})
+  for (Word site : { 0x006C5374u, 0x0042A5F0u, 0x006C5884u, 0x00448931u })
     if (at<unsigned char>(reinterpret_cast<void*>(site), 0) != 0xE8) {
       log("the call at %08X belongs to somebody else", site);
       return false;
     }
-  const unsigned char close[] = {0xFF, 0x92, 0xE0, 0x00, 0x00, 0x00};
+  const unsigned char close[] = { 0xFF, 0x92, 0xE0, 0x00, 0x00, 0x00 };
   if (at<unsigned char>(reinterpret_cast<void*>(0x006C5957), 0) != 0xE8 && !same(0x006C5957, close, 6)) {
     log("closing SAVEDAT.SAV belongs to somebody else");
     return false;

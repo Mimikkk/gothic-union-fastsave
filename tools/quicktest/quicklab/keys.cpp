@@ -1,5 +1,5 @@
 // Every key comes from quicktest.exe, the real devices stay with the player.
-#define DIRECTINPUT_VERSION 0x0700   // the engine passes the shorter event records
+#define DIRECTINPUT_VERSION 0x0700  // the engine passes the shorter event records
 #include "lab.hpp"
 #include <dinput.h>
 #include <sstream>
@@ -63,8 +63,8 @@ HWND WINAPI active() { return *reinterpret_cast<HWND*>(0x008D1D8C); }
 }
 
 void takeKeyboard() {
-  HWND(WINAPI* old)();
-  replace(reinterpret_cast<void**>(0x0082E430), 0, &active, old);   // GetActiveWindow in the imports of the game
+  HWND(WINAPI * old)();
+  replace(reinterpret_cast<void**>(0x0082E430), 0, &active, old);  // GetActiveWindow in the imports of the game
   if (!keyboard()) return;
   void** table = *reinterpret_cast<void***>(keyboard());
   replace(table, 7, &noAcquire, acquire);

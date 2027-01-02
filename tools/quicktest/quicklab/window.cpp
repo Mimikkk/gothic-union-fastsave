@@ -12,8 +12,8 @@ void patch(void* where, const void* bytes, size_t count) {
   FlushInstructionCache(GetCurrentProcess(), where, count);
 }
 namespace {
-void answer(const char* function, unsigned char value, unsigned char arguments) {   // mov eax, value; ret
-  const unsigned char code[] = {0xB8, value, 0, 0, 0, 0xC2, static_cast<unsigned char>(4 * arguments), 0};
+void answer(const char* function, unsigned char value, unsigned char arguments) {  // mov eax, value; ret
+  const unsigned char code[] = { 0xB8, value, 0, 0, 0, 0xC2, static_cast<unsigned char>(4 * arguments), 0 };
   patch(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("user32.dll"), function)), code, sizeof(code));
 }
 
@@ -46,15 +46,18 @@ DWORD WINAPI silence(void*) {
   IMMDeviceCollection* all = nullptr;
   UINT count = 0;
   if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&devices))) ||
-    FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &all)) || FAILED(all->GetCount(&count))) return 0;
+      FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, &all)) || FAILED(all->GetCount(&count)))
+    return 0;
   for (UINT i = 0; i < count; ++i) {
     IMMDevice* device = nullptr;
     IAudioSessionManager* manager = nullptr;
     ISimpleAudioVolume* volume = nullptr;
-    if (SUCCEEDED(all->Item(i, &device)) && SUCCEEDED(device->Activate(__uuidof(IAudioSessionManager), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&manager))) &&
-      SUCCEEDED(manager->GetSimpleAudioVolume(nullptr, FALSE, &volume))) volume->SetMute(TRUE, nullptr);
+    if (SUCCEEDED(all->Item(i, &device)) &&
+        SUCCEEDED(device->Activate(__uuidof(IAudioSessionManager), CLSCTX_ALL, nullptr, reinterpret_cast<void**>(&manager))) &&
+        SUCCEEDED(manager->GetSimpleAudioVolume(nullptr, FALSE, &volume)))
+      volume->SetMute(TRUE, nullptr);
   }
-  Sleep(INFINITE);   // the interfaces stay, and the session with them
+  Sleep(INFINITE);  // the interfaces stay, and the session with them
   return 0;
 }
 void thread(LPTHREAD_START_ROUTINE run, void* with = nullptr) { CloseHandle(CreateThread(nullptr, 0, run, with, 0, nullptr)); }
@@ -69,7 +72,7 @@ void hideWindows() {
   thread(keepAway, reinterpret_cast<void*>(ULONG_PTR(GetCurrentThreadId())));
 }
 void mute() { thread(silence); }
-void leaveClipboard() { answer("OpenClipboard", 0, 1); }   // the error box of the game copies its text over what the player had there
+void leaveClipboard() { answer("OpenClipboard", 0, 1); }  // the error box of the game copies its text over what the player had there
 
 // WinMain leaves with code 1 when the mapping "Lock_<game>" exists, that is when a Gothic runs in any folder.
 void ownLock() {
@@ -77,7 +80,8 @@ void ownLock() {
   const auto* pe = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
   const auto wanted = reinterpret_cast<Word>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "CreateFileMappingA"));
   const auto mine = reinterpret_cast<Word>(&createMapping);
-  for (auto* import = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + pe->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress); import->Name; ++import)
+  for (auto* import = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + pe->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT].VirtualAddress);
+       import->Name; ++import)
     for (auto* slot = reinterpret_cast<Word*>(base + import->FirstThunk); *slot; ++slot)
       if (*slot == wanted) patch(slot, &mine, 4);
 }

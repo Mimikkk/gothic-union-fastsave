@@ -31,7 +31,10 @@ namespace GOTHIC_ENGINE {
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
 
 static bool Active(OptId o) { return g_optOn[o] && InSession() && IsMainThread(); }
-static const char* ZText(const void* z) { const char* s = AT(const char*, z, 8); return s ? s : ""; }
+static const char* ZText(const void* z) {
+  const char* s = AT(const char*, z, 8);
+  return s ? s : "";
+}
 static unsigned ZLength(const void* z) { return AT(unsigned, z, 0xC); }
 
 // =====================================================================================================
@@ -66,7 +69,10 @@ const char* FindSpecial(const char* p, bool binary) {
     m = _mm_or_si128(m, _mm_or_si128(_mm_cmpeq_epi8(v, cr), _mm_cmpeq_epi8(v, tab)));
     const unsigned bits = (unsigned)_mm_movemask_epi8(m) & skip;
     unsigned long at;
-    if (bits) { _BitScanForward(&at, bits); return block + at; }
+    if (bits) {
+      _BitScanForward(&at, bits);
+      return block + at;
+    }
   }
 }
 
@@ -83,7 +89,7 @@ static const int kSkipBlock = 1 << 20;
 
 // Returns the position of the closing line, or -1. *lines = something is in front of it
 static long FindClosing(void* file, long start, bool* lines) {
-  typedef long(__thiscall* ReadFn)(void*, void*, long);
+  typedef long(__thiscall * ReadFn)(void*, void*, long);
   static std::vector<char> buffer;
   buffer.resize(kSkipBlock + 16);
   // what is known about the line that has just begun: 0 = nothing yet, 1 = it starts with "[", 2 = does not matter
@@ -94,7 +100,7 @@ static long FindClosing(void* file, long start, bool* lines) {
     // more than 4 KB at a time goes straight to the archive, past the read-ahead buffer
     long n = ((ReadFn)(*(void***)file)[0xCC / 4])(file, buffer.data(), kSkipBlock);
     if (n <= 0) return -1;
-    const char* p = buffer.data(), * end = p + n;
+    const char *p = buffer.data(), *end = p + n;
     while (p < end) {
       if (state == 2) {
         // the rest of this line does not matter: search for its end
@@ -102,7 +108,11 @@ static long FindClosing(void* file, long start, bool* lines) {
           const __m128i v = _mm_loadu_si128((const __m128i*)p);
           const unsigned bits = (unsigned)_mm_movemask_epi8(_mm_or_si128(_mm_cmpeq_epi8(v, lf), _mm_cmpeq_epi8(v, cr)));
           unsigned long at;
-          if (bits) { _BitScanForward(&at, bits); p += at; break; }
+          if (bits) {
+            _BitScanForward(&at, bits);
+            p += at;
+            break;
+          }
           p += 16;
         }
         while (p < end && *p != 0x0A && *p != 0x0D) p++;
@@ -113,7 +123,10 @@ static long FindClosing(void* file, long start, bool* lines) {
         continue;
       }
       const char c = *p;
-      if (c == 0x09) { p++; continue; }
+      if (c == 0x09) {
+        p++;
+        continue;
+      }
       if (c == 0x0A || c == 0x0D) {
         // an empty line, or only "["
         if (state == 1) depth++;
@@ -122,9 +135,17 @@ static long FindClosing(void* file, long start, bool* lines) {
         lineAt = base + (long)(p - buffer.data());
         continue;
       }
-      if (state == 0) { state = c == '[' ? 1 : 2; p++; continue; }
-      if (c == ']') { if (--depth == 0) { *lines = lineAt != start; return lineAt; } }
-      else depth++;
+      if (state == 0) {
+        state = c == '[' ? 1 : 2;
+        p++;
+        continue;
+      }
+      if (c == ']') {
+        if (--depth == 0) {
+          *lines = lineAt != start;
+          return lineAt;
+        }
+      } else depth++;
       state = 2;
     }
     base += n;
@@ -140,11 +161,18 @@ void __fastcall SkipChunk_h(void*, int);
 auto Hook_SkipChunk = HOOK(ENG(0x00526E00, 0x005161C0), &SkipChunk_h);
 void __fastcall SkipChunk_h(void* arc, int forget) {
   void* file = AT(void*, arc, 0x2C);
-  if (!Active(OPT_Skip) || AT(int, arc, 0x4C) <= 0 || AT(int, arc, 0x3C) || AT(int, arc, 0x24) || !file) { Hook_SkipChunk(arc, forget); return; }
+  if (!Active(OPT_Skip) || AT(int, arc, 0x4C) <= 0 || AT(int, arc, 0x3C) || AT(int, arc, 0x24) || !file) {
+    Hook_SkipChunk(arc, forget);
+    return;
+  }
   const long start = FilePos(file);
   bool lines = false;
   const long at = FindClosing(file, start, &lines);
-  if (at < 0) { FileSeek(file, start); Hook_SkipChunk(arc, forget); return; }
+  if (at < 0) {
+    FileSeek(file, start);
+    Hook_SkipChunk(arc, forget);
+    return;
+  }
   if (g_optMode[OPT_Skip] == 3) {
     FileSeek(file, at);
     // the position behind the closing line, by the engine's own line reader
@@ -169,15 +197,18 @@ void __fastcall SkipChunk_h(void* arc, int forget) {
 // =====================================================================================================
 static bool UpperAscii(char* p, unsigned n) {
   unsigned i = 0;
-  for (; i + 16 <= n; i += 16) if (_mm_movemask_epi8(_mm_loadu_si128((const __m128i*)(p + i)))) return false;
-  for (; i < n; i++) if (p[i] & 0x80) return false;
+  for (; i + 16 <= n; i += 16)
+    if (_mm_movemask_epi8(_mm_loadu_si128((const __m128i*)(p + i)))) return false;
+  for (; i < n; i++)
+    if (p[i] & 0x80) return false;
   const __m128i before = _mm_set1_epi8('a' - 1), behind = _mm_set1_epi8('z' + 1), bit = _mm_set1_epi8(0x20);
   for (i = 0; i + 16 <= n; i += 16) {
     __m128i v = _mm_loadu_si128((const __m128i*)(p + i));
     const __m128i lower = _mm_and_si128(_mm_cmpgt_epi8(v, before), _mm_cmplt_epi8(v, behind));
     _mm_storeu_si128((__m128i*)(p + i), _mm_sub_epi8(v, _mm_and_si128(lower, bit)));
   }
-  for (; i < n; i++) if (p[i] >= 'a' && p[i] <= 'z') p[i] -= 0x20;
+  for (; i < n; i++)
+    if (p[i] >= 'a' && p[i] <= 'z') p[i] -= 0x20;
   return true;
 }
 
@@ -187,7 +218,7 @@ void* __fastcall Upper_h(void* z, void* edx) {
   char* p = AT(char*, z, 8);
   const unsigned n = ZLength(z);
   // the byte before the text: 0 or FF = this string is the only owner
-  if (!g_optOn[OPT_Upper] || !n || !p || (p[-1] != 0 && p[-1] != (char)0xFF)) return Hook_Upper(z, edx);
+  if (!g_optOn[OPT_Upper] || !n || !p || (p[-1] != 0 && p[-1] != '\xFF')) return Hook_Upper(z, edx);
   if (g_optMode[OPT_Upper] == 3 && IsMainThread()) {
     std::string mine(p, n);
     const bool ascii = UpperAscii(&mine[0], n);
@@ -196,7 +227,7 @@ void* __fastcall Upper_h(void* z, void* edx) {
     return r;
   }
   if (!UpperAscii(p, n)) return Hook_Upper(z, edx);
-  p[-1] = (char)0xFF;
+  p[-1] = '\xFF';
   return z;
 }
 
@@ -209,7 +240,11 @@ static void* Concat(void* r, const char* a, unsigned na, const char* b, unsigned
   const unsigned n = na + nb;
   AT(unsigned, r, 0) = ENG(0x0082E6F0, 0x007D06E8);
   AT(unsigned, r, 4) = 0;
-  if (!n) { AT(char*, r, 8) = nullptr; AT(unsigned, r, 0xC) = AT(unsigned, r, 0x10) = 0; return r; }
+  if (!n) {
+    AT(char*, r, 8) = nullptr;
+    AT(unsigned, r, 0xC) = AT(unsigned, r, 0x10) = 0;
+    return r;
+  }
   const unsigned room = n | 31;
   // the engine's operator new: the engine will free it
   char* p = ((char*(__cdecl*)(unsigned))ENG(0x00565F50, 0x0054EBA0))(room + 2);
@@ -217,7 +252,9 @@ static void* Concat(void* r, const char* a, unsigned na, const char* b, unsigned
   memcpy(p + 1, a, na);
   memcpy(p + 1 + na, b, nb);
   p[1 + n] = 0;
-  AT(char*, r, 8) = p + 1; AT(unsigned, r, 0xC) = n; AT(unsigned, r, 0x10) = room;
+  AT(char*, r, 8) = p + 1;
+  AT(unsigned, r, 0xC) = n;
+  AT(unsigned, r, 0x10) = room;
   return r;
 }
 
@@ -260,7 +297,10 @@ void* __cdecl ConcatZC_h(void* r, const void* x, const void* y) {
 // =====================================================================================================
 static unsigned HashText(const char* s, unsigned n) {
   unsigned h = n * 0x9E3779B1u;
-  for (; n >= 4; s += 4, n -= 4) { h = (h ^ *(const unsigned*)s) * 0x85EBCA6Bu; h ^= h >> 15; }
+  for (; n >= 4; s += 4, n -= 4) {
+    h = (h ^ *(const unsigned*)s) * 0x85EBCA6Bu;
+    h ^= h >> 15;
+  }
   for (; n; s++, n--) h = (h ^ (unsigned char)*s) * 0x9E3779B1u;
   return h ^ h >> 13;
 }
@@ -269,7 +309,10 @@ static unsigned HashText(const char* s, unsigned n) {
 // FastClassLookup - zCArchiverGeneric::GetClassDefByString (0x00525BC0, __fastcall)
 // There are only some dozen different texts. Classes are registered when the game starts and stay where they are.
 // =====================================================================================================
-struct ClassEntry { std::string name; void* def; };
+struct ClassEntry {
+  std::string name;
+  void* def;
+};
 static ClassEntry g_classes[256];
 
 void* __fastcall ClassByString_h(void*, void*);
@@ -287,7 +330,10 @@ void* __fastcall ClassByString_h(void* arc, void* name) {
     return real;
   }
   void* def = Hook_ClassByString(arc, name);
-  if (def) { e.name.assign(s, n); e.def = def; }
+  if (def) {
+    e.name.assign(s, n);
+    e.def = def;
+  }
   return def;
 }
 
@@ -296,7 +342,11 @@ void* __fastcall ClassByString_h(void* arc, void* name) {
 // Remembers the answers of the original. An answer is only used if the symbol still has that name.
 //   table: +08 symbols, +10 count; symbol: +00 name
 // =====================================================================================================
-struct SymbolEntry { void* table; unsigned hash; int index; };
+struct SymbolEntry {
+  void* table;
+  unsigned hash;
+  int index;
+};
 static SymbolEntry g_symbols[32768];
 static void** const kCurrentTable = (void**)ENG(0x00AB6428, 0x008DE174);
 
@@ -312,7 +362,10 @@ int __fastcall SymbolIndex_h(void* table, void* edx, void* name) {
     if (sym && ZLength(sym) == n && memcmp(ZText(sym), s, n) == 0) {
       S.symbolFast++;
       // the original also remembers the table it was called for
-      if (g_optMode[OPT_SymbolLookup] != 3) { *kCurrentTable = table; return e.index; }
+      if (g_optMode[OPT_SymbolLookup] != 3) {
+        *kCurrentTable = table;
+        return e.index;
+      }
       int real = Hook_SymbolIndex(table, edx, name);
       if (real != e.index && S.symbolBad++ < 20) Diag::Log("!!! FastSymbolLookup: '%s' is %d, not %d", s, real, e.index);
       return real;
@@ -325,8 +378,10 @@ int __fastcall SymbolIndex_h(void* table, void* edx, void* name) {
 
 // =====================================================================================================
 void TextOpts_WriteStats(FILE* f) {
-  fprintf(f, "     blocks left out: %ld (%ld KB) BAD=%ld  class lookups: fast=%ld BAD=%ld  symbol lookups: fast=%ld BAD=%ld  upper case BAD=%ld  put together BAD=%ld\n",
-          S.skips, S.skippedKB, S.skipBad, S.classFast, S.classBad, S.symbolFast, S.symbolBad, S.upperBad, S.concatBad);
+  fprintf(
+      f,
+      "     blocks left out: %ld (%ld KB) BAD=%ld  class lookups: fast=%ld BAD=%ld  symbol lookups: fast=%ld BAD=%ld  upper case BAD=%ld  put together BAD=%ld\n",
+      S.skips, S.skippedKB, S.skipBad, S.classFast, S.classBad, S.symbolFast, S.symbolBad, S.upperBad, S.concatBad);
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

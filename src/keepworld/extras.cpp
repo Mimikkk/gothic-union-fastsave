@@ -12,7 +12,7 @@ using namespace Gothic_II_Addon;
 namespace quickload::extras {
 bool on, again;
 namespace {
-const char* text(const void* string) {   // zSTRING
+const char* text(const void* string) {  // zSTRING
   const auto* s = at<const char*>(const_cast<void*>(string), 8);
   return s ? s : "";
 }
@@ -20,15 +20,18 @@ zCPar_SymbolTable& symbols() { return *reinterpret_cast<zCPar_SymbolTable*>(0x00
 
 // ---- ZLOCALIZEDLOGENTRIES.DLL looks through all symbols of the scripts for every line of the quest log.
 using Find = zCPar_Symbol*(__stdcall*)(zSTRING*, int);
-using Equal = Word(__thiscall*)(const void*, const char*);   // Union's CStringA::CompareI
+using Equal = Word(__thiscall*)(const void*, const char*);  // Union's CStringA::CompareI
 Find find;
 Equal equal;
-struct Entry { Word hash; zCPar_Symbol* symbol; };
-std::vector<Entry> index;   // the first of equal texts comes first
+struct Entry {
+  Word hash;
+  zCPar_Symbol* symbol;
+};
+std::vector<Entry> index;  // the first of equal texts comes first
 double logTook;
 unsigned logged;
 
-Word hash(const char* s) {   // the same for texts that differ only in case, whatever the code page says about letters above 7F
+Word hash(const char* s) {  // the same for texts that differ only in case, whatever the code page says about letters above 7F
   Word h = 2166136261u;
   for (; *s; ++s) h = (h ^ Word(*s < 0 ? 0x80 : *s >= 'A' && *s <= 'Z' ? *s + 32 : *s)) * 16777619u;
   return h ^ h >> 15;
@@ -42,10 +45,10 @@ void collect() {
     zCPar_Symbol* s = table[i];
     const Word bits = at(s, 0x20);
     if ((bits & 0xF000) != 0x3000 || !(bits & 0x10000) || !at<void*>(s, 0x18)) continue;
-    found.push_back({hash(text(at<void*>(s, 0x18))), s});
+    found.push_back({ hash(text(at<void*>(s, 0x18))), s });
   }
   for (count = 1024; count < found.size() * 2; count *= 2) {}
-  index.assign(count, Entry{0, nullptr});
+  index.assign(count, Entry{ 0, nullptr });
   for (const Entry& e : found) {
     size_t i = e.hash & (count - 1);
     while (index[i].symbol) i = (i + 1) & (count - 1);
@@ -54,7 +57,9 @@ void collect() {
 }
 std::thread* collector;
 void collectBeside() {
-  try { collect(); } catch (const std::bad_alloc&) { index.clear(); }
+  try {
+    collect();
+  } catch (const std::bad_alloc&) { index.clear(); }
 }
 void collected() {
   if (collector) collector->join();
@@ -73,7 +78,8 @@ zCPar_Symbol* __stdcall findText(zSTRING* wanted, int x) {
   logTook += now() - start;
   ++logged;
   if (checks())
-    if (auto* other = find(wanted, x); other != result) log("WRONG: quest log '%.60s' is %s, not %s", text(wanted), result ? text(result) : "-", other ? text(other) : "-");
+    if (auto* other = find(wanted, x); other != result)
+      log("WRONG: quest log '%.60s' is %s, not %s", text(wanted), result ? text(result) : "-", other ? text(other) : "-");
   return result;
 }
 bool hookLog() {
@@ -83,10 +89,10 @@ bool hookLog() {
   const auto* pe = reinterpret_cast<IMAGE_NT_HEADERS*>(dll + reinterpret_cast<IMAGE_DOS_HEADER*>(dll)->e_lfanew);
   if (pe->FileHeader.TimeDateStamp != 0x6AC1776C || at<void*>(dll, 0x258B8) != reinterpret_cast<void*>(0x00AB40C0)) return false;
   equal = reinterpret_cast<Equal>(GetProcAddress(shw, "?CompareI@CStringA@Common@@QBEIPBD@Z"));
-  for (Word site : {0x1611u, 0x1719u})
+  for (Word site : { 0x1611u, 0x1719u })
     if (at<unsigned char>(dll, site) != 0xE8 || int(site) + 5 + at<int>(dll, site + 1) != 0x14C0) return false;
   if (!equal || equal != at<Equal>(dll, 0x1C154)) return false;
-  for (Word site : {0x1611u, 0x1719u}) find = reinterpret_cast<Find>(call(Word(dll) + site, reinterpret_cast<void*>(&findText)));
+  for (Word site : { 0x1611u, 0x1719u }) find = reinterpret_cast<Find>(call(Word(dll) + site, reinterpret_cast<void*>(&findText)));
   return true;
 }
 
@@ -129,7 +135,13 @@ struct Lines {
 // SAVEDAT.SAV in BIN_SAFE, as the plain game has it. Every name goes into a table of 97 chains that the engine searches twice
 // for every value, although each of these names is new.
 struct Table {
-  struct Node { Node* next; Word chain; int number; char** name; void* value; };
+  struct Node {
+    Node* next;
+    Word chain;
+    int number;
+    char** name;
+    void* value;
+  };
   void* own;
   Node** chains;
   Word size;
@@ -146,7 +158,8 @@ struct Safe {
     if (!t || !t->chains || t->count <= 0) return false;
     for (Word i = 0; i < t->size; ++i)
       for (const Table::Node* n = t->chains[i]; n; n = n->next)
-        if (n->name && *n->name && (!std::strncmp(*n->name, "symName", 7) || !std::strncmp(*n->name, "symValue", 8) || !std::strcmp(*n->name, "numSymbols"))) return false;
+        if (n->name && *n->name && (!std::strncmp(*n->name, "symName", 7) || !std::strncmp(*n->name, "symValue", 8) || !std::strcmp(*n->name, "numSymbols")))
+          return false;
     return true;
   }
   template <class T> void put(T v) { out.append(reinterpret_cast<const char*>(&v), sizeof(v)); }
@@ -156,7 +169,7 @@ struct Safe {
     for (; s[length]; ++length) h = h * 33 + Word(int(s[length]));
     h %= table->size;
     auto* n = static_cast<Table::Node*>(allocate(sizeof(Table::Node)));
-    *n = {table->chains[h], h, table->count++, static_cast<char**>(allocate(4)), &at<char>(ar, 0x9C)};
+    *n = { table->chains[h], h, table->count++, static_cast<char**>(allocate(4)), &at<char>(ar, 0x9C) };
     *n->name = static_cast<char*>(std::memcpy(allocateArray(length + 1), s, length + 1));
     table->chains[h] = n;
     put<char>(0x12);
@@ -203,8 +216,8 @@ template <class To> void writeVariables(zCParser* p, To to) {
   };
   const size_t count = kept.size();
   to.number("numSymbols", int(count));
-  if constexpr (std::is_same_v<To, Lines>) {   // only text: the parts can be made at the same time
-    To others[] = {to, to, to};
+  if constexpr (std::is_same_v<To, Lines>) {  // only text: the parts can be made at the same time
+    To others[] = { to, to, to };
     std::thread threads[3];
     for (size_t i = 0; i < 3; ++i) {
       others[i].out.clear(), others[i].out.reserve(1 << 20);
@@ -230,8 +243,8 @@ void writeVariables(zCParser* p, zCArchiver* ar) {
 }
 // Mode 2: the engine and we write into memory, in both forms.
 void compareVariables(zCParser* p) {
-  for (zTArchiveMode kind : {zARC_MODE_ASCII, zARC_MODE_BINARY_SAFE}) {
-    zCBuffer buffers[2] = {zCBuffer(8u << 20), zCBuffer(8u << 20)};
+  for (zTArchiveMode kind : { zARC_MODE_ASCII, zARC_MODE_BINARY_SAFE }) {
+    zCBuffer buffers[2] = { zCBuffer(8u << 20), zCBuffer(8u << 20) };
     double took[2];
     for (int mine = 0; mine < 2; ++mine) {
       zCArchiver* ar = zarcFactory->CreateArchiverWrite(&buffers[mine], kind, 1, 0);
@@ -252,14 +265,17 @@ void compareVariables(zCParser* p) {
       text[k] = std::strstr(all, "\nEND\n") + 5;
       head[k] = Word(text[k] - all);
       sizes[k] = buffers[k].size_byte - head[k];
-      if (kind == zARC_MODE_BINARY_SAFE) *reinterpret_cast<Word*>(all + head[k] + 8) -= head[k];   // where the names are, counted from the start of the file
+      if (kind == zARC_MODE_BINARY_SAFE) *reinterpret_cast<Word*>(all + head[k] + 8) -= head[k];  // where the names are, counted from the start of the file
     }
     const auto [a, b] = text;
     const auto [size, ours] = sizes;
-    if (head[0] != head[1]) log("  the date of the engine and ours: %.19s and %.19s", std::strstr(reinterpret_cast<char*>(buffers[0].buffer), "date ") + 5, std::strstr(reinterpret_cast<char*>(buffers[1].buffer), "date ") + 5);
+    if (head[0] != head[1])
+      log("  the date of the engine and ours: %.19s and %.19s", std::strstr(reinterpret_cast<char*>(buffers[0].buffer), "date ") + 5,
+          std::strstr(reinterpret_cast<char*>(buffers[1].buffer), "date ") + 5);
     Word i = 0;
     while (i < size && i < ours && a[i] == b[i]) ++i;
-    if (size != ours || i < size) log("WRONG: script variables in mode %d, size %u instead of %u, first difference at %u: '%.40s' instead of '%.40s'", kind, ours, size, i, b + i, a + i);
+    if (size != ours || i < size)
+      log("WRONG: script variables in mode %d, size %u instead of %u, first difference at %u: '%.40s' instead of '%.40s'", kind, ours, size, i, b + i, a + i);
     else log("  script variables compared in mode %d: %u bytes, %.1f ms instead of %.1f", kind, size, took[1], took[0]);
   }
 }
@@ -289,7 +305,7 @@ void __fastcall bar(void* view, int edx, int value, zSTRING shown) {
 }
 
 // ---- CGameManager::Write_Savegame takes a second picture and writes SAVEINFO; the Quicksave of zUtilities replaces both right after.
-Word quick, quickEnd;   // zUtilities.dll
+Word quick, quickEnd;  // zUtilities.dll
 bool fromQuicksave(void* returnAddress, Word offset) {
   const Word caller = at(returnAddress, offset);
   return on && caller >= quick && caller < quickEnd;
@@ -310,14 +326,14 @@ void __fastcall writePicture(oCSavegameInfo* info, int edx, zCTextureConvert* fr
   if (!again) picture(info, edx, from);
 }
 bool hookPicture() {
-  const unsigned char capture[] = {0xFF, 0x90, 0x20, 0x01, 0x00, 0x00};
+  const unsigned char capture[] = { 0xFF, 0x90, 0x20, 0x01, 0x00, 0x00 };
   auto* dll = reinterpret_cast<char*>(GetModuleHandleA("ZUTILITIES.DLL"));
   if (!dll || !same(0x0042A5BC, capture, 6) || at<unsigned char>(reinterpret_cast<void*>(0x0042A5D3), 0) != 0xE8) return false;
   const auto* pe = reinterpret_cast<IMAGE_NT_HEADERS*>(dll + reinterpret_cast<IMAGE_DOS_HEADER*>(dll)->e_lfanew);
-  if (pe->FileHeader.TimeDateStamp != 0x6B280963) return false;   // another version may not write them
+  if (pe->FileHeader.TimeDateStamp != 0x6B280963) return false;  // another version may not write them
   quick = Word(dll);
   quickEnd = quick + pe->OptionalHeader.SizeOfImage;
-  const unsigned char nothing = 0x90, open[] = {0xFF, 0x90, 0x9C, 0x00, 0x00, 0x00};
+  const unsigned char nothing = 0x90, open[] = { 0xFF, 0x90, 0x9C, 0x00, 0x00, 0x00 };
   if (same(0x006C527D, open, 6)) {
     call(0x006C527D, reinterpret_cast<void*>(&openScreen));
     write(0x006C5282, &nothing, 1);
@@ -338,7 +354,7 @@ void begin() {
   if (!on || !find || collector) return;
   try {
     collector = new std::thread(collectBeside);
-  } catch (const std::system_error&) {}   // no room for another thread: findText() does it
+  } catch (const std::system_error&) {}  // no room for another thread: findText() does it
 }
 void report() {
   collected();
@@ -351,11 +367,12 @@ void report() {
 void hook() {
   std::string left;
   if (!hookLog()) left += " log";
-  const unsigned char save[] = {0xE8, 0xF9, 0x12, 0x0D, 0x00}, first[] = {0x6A, 0xFF, 0x68, 0x6A, 0xAE};   // 00796C40, and nobody in between
+  const unsigned char save[] = { 0xE8, 0xF9, 0x12, 0x0D, 0x00 }, first[] = { 0x6A, 0xFF, 0x68, 0x6A, 0xAE };  // 00796C40, and nobody in between
   if (!std::memcmp(beneath(0x00796C40), first, 5) && untouched(0x00796C47, 0x522, 0xFFB2C3F4) && same(0x006C5942, save, 5))
     variables = reinterpret_cast<Variables>(call(0x006C5942, reinterpret_cast<void*>(&saveVariables)));
   else left += " variables";
-  for (Word site : {0x006C52B2u, 0x006C535Bu, 0x006C53A3u, 0x006C548Au, 0x006C56F7u, 0x006C5833u, 0x006C59B5u, 0x006C5AD0u, 0x00627539u, 0x00627910u, 0x00627B96u})
+  for (Word site :
+       { 0x006C52B2u, 0x006C535Bu, 0x006C53A3u, 0x006C548Au, 0x006C56F7u, 0x006C5833u, 0x006C59B5u, 0x006C5AD0u, 0x00627539u, 0x00627910u, 0x00627B96u })
     if (at<unsigned char>(reinterpret_cast<void*>(site), 0) == 0xE8) percent = reinterpret_cast<Percent>(call(site, reinterpret_cast<void*>(&bar)));
   if (!hookPicture()) left += " picture";
   log("shortcuts of the save%s%s", left.empty() ? ": all" : " that stay with the engine:", left.c_str());

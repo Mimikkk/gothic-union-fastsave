@@ -32,7 +32,10 @@ namespace GOTHIC_ENGINE {
 static bool Active(OptId o) { return g_optOn[o] && InSession() && IsMainThread(); }
 
 // zSTRING: +00 vtable, +04 allocator, +08 text, +0C length, +10 reserved
-static const char* ZText(const void* z) { const char* s = AT(const char*, z, 8); return s ? s : ""; }
+static const char* ZText(const void* z) {
+  const char* s = AT(const char*, z, 8);
+  return s ? s : "";
+}
 static unsigned ZLength(const void* z) { return AT(unsigned, z, 0xC); }
 
 // other plugins may have replaced a small function that is inlined here: then the original has to run
@@ -45,44 +48,66 @@ static bool Unchanged(unsigned addr, const unsigned char* code, size_t n) { retu
 // quick sort of the C library, so equal positions end up in the same order) runs on the numbers.
 //   sorter: +10 +20 +30 { nodes, alloc, count, compare }, +40 sorted; virtual +04 GetBBox(node); node: +00 is lower end
 // =====================================================================================================
-struct SortKey { float at; void* node; };
-static inline void Swap(SortKey* a, SortKey* b) { SortKey t = *a; *a = *b; *b = t; }
+struct SortKey {
+  float at;
+  void* node;
+};
+static inline void Swap(SortKey* a, SortKey* b) {
+  SortKey t = *a;
+  *a = *b;
+  *b = t;
+}
 
-static void SortLikeCrt(SortKey* base, int count) {     // qsort of Visual C++ 6 / 7, see 0x007D0F6F
+static void SortLikeCrt(SortKey* base, int count) {  // qsort of Visual C++ 6 / 7, see 0x007D0F6F
   if (count < 2) return;
-  SortKey* loStack[32], * hiStack[32]; int top = 0;
-  SortKey* lo = base, * hi = base + count - 1;
+  SortKey *loStack[32], *hiStack[32];
+  int top = 0;
+  SortKey *lo = base, *hi = base + count - 1;
   for (;;) {
     bool next = false;
     if (hi - lo + 1 <= 8) {
       for (SortKey* h = hi; h > lo; h--) {
         SortKey* max = lo;
-        for (SortKey* p = lo + 1; p <= h; p++) if (p->at > max->at) max = p;
+        for (SortKey* p = lo + 1; p <= h; p++)
+          if (p->at > max->at) max = p;
         Swap(max, h);
       }
-    }
-    else {
+    } else {
       Swap(lo + (hi - lo + 1) / 2, lo);
-      SortKey* l = lo, * h = hi + 1;
+      SortKey *l = lo, *h = hi + 1;
       for (;;) {
-        do l++; while (l <= hi && !(l->at > lo->at));
-        do h--; while (h > lo && !(h->at < lo->at));
+        do l++;
+        while (l <= hi && !(l->at > lo->at));
+        do h--;
+        while (h > lo && !(h->at < lo->at));
         if (h < l) break;
         Swap(l, h);
       }
       Swap(lo, h);
-      if ((h - lo) * 4 - 1 >= (hi - l) * 4) {           // the original compares byte distances of 4-byte elements
-        if (lo + 1 < h) { loStack[top] = lo; hiStack[top++] = h - 1; }
-        if (l < hi) { lo = l; next = true; }
-      }
-      else {
-        if (l < hi) { loStack[top] = l; hiStack[top++] = hi; }
-        if (lo + 1 < h) { hi = h - 1; next = true; }
+      if ((h - lo) * 4 - 1 >= (hi - l) * 4) {  // the original compares byte distances of 4-byte elements
+        if (lo + 1 < h) {
+          loStack[top] = lo;
+          hiStack[top++] = h - 1;
+        }
+        if (l < hi) {
+          lo = l;
+          next = true;
+        }
+      } else {
+        if (l < hi) {
+          loStack[top] = l;
+          hiStack[top++] = hi;
+        }
+        if (lo + 1 < h) {
+          hi = h - 1;
+          next = true;
+        }
       }
     }
     if (next) continue;
     if (--top < 0) return;
-    lo = loStack[top]; hi = hiStack[top];
+    lo = loStack[top];
+    hi = hiStack[top];
   }
 }
 
@@ -90,26 +115,38 @@ void __fastcall ZoneUpdate_h(void*, void*, void*);
 auto Hook_ZoneUpdate = HOOK(ENG(0x0063BEF0, 0x0060B8C0), &ZoneUpdate_h);
 void __fastcall ZoneUpdate_h(void* sorter, void* edx, void* object) {
   static const unsigned char code[] = { 0x56, 0x57, 0x8B, 0x7C, 0x24, 0x0C, 0x8B, 0x07 };
-  static std::vector<SortKey> keys[3];                  // main thread only
+  static std::vector<SortKey> keys[3];  // main thread only
   bool mine = Active(OPT_ZoneSort) && AT(int, sorter, 0x40) == 0 && Unchanged(ENG(0x0063B1B0, 0x0060AB30), code, sizeof(code));
   for (int d = 0; mine && d < 3; d++) mine = AT(unsigned, sorter, 0x1C + d * 16) == ENG(0x0063B1B0, 0x0060AB30);
-  if (!mine) { Hook_ZoneUpdate(sorter, edx, object); return; }
-  typedef const float*(__thiscall* BoxFn)(void*, void*);
+  if (!mine) {
+    Hook_ZoneUpdate(sorter, edx, object);
+    return;
+  }
+  typedef const float*(__thiscall * BoxFn)(void*, void*);
   BoxFn box = (BoxFn)(*(void***)sorter)[1];
   for (int d = 0; d < 3; d++) {
-    void** nodes = AT(void**, sorter, 0x10 + d * 16); int n = AT(int, sorter, 0x18 + d * 16);
+    void** nodes = AT(void**, sorter, 0x10 + d * 16);
+    int n = AT(int, sorter, 0x18 + d * 16);
     keys[d].resize(n);
-    for (int i = 0; i < n; i++) { const float* b = box(sorter, nodes[i]); keys[d][i] = { AT(int, nodes[i], 0) ? b[d] : b[d + 3], nodes[i] }; }
+    for (int i = 0; i < n; i++) {
+      const float* b = box(sorter, nodes[i]);
+      keys[d][i] = { AT(int, nodes[i], 0) ? b[d] : b[d + 3], nodes[i] };
+    }
     SortLikeCrt(keys[d].data(), n);
-    if (g_optMode[OPT_ZoneSort] != 3) for (int i = 0; i < n; i++) nodes[i] = keys[d][i].node;
+    if (g_optMode[OPT_ZoneSort] != 3)
+      for (int i = 0; i < n; i++) nodes[i] = keys[d][i].node;
   }
-  S.zoneSorts++; S.zoneCount = AT(int, sorter, 0x18);
+  S.zoneSorts++;
+  S.zoneCount = AT(int, sorter, 0x18);
   if (g_optMode[OPT_ZoneSort] == 3) {
-    ((void(__thiscall*)(void*))ENG(0x0063BD30, 0x0060B700))(sorter);     // zCBBox3DSorterBase::Sort
+    ((void(__thiscall*)(void*))ENG(0x0063BD30, 0x0060B700))(sorter);  // zCBBox3DSorterBase::Sort
     for (int d = 0; d < 3; d++) {
       void** nodes = AT(void**, sorter, 0x10 + d * 16);
       for (size_t i = 0; i < keys[d].size(); i++)
-        if (nodes[i] != keys[d][i].node) { if (S.zoneBad++ < 20) Diag::Log("!!! FastZoneSort: axis %d differs at %u of %u", d, (unsigned)i, (unsigned)keys[d].size()); break; }
+        if (nodes[i] != keys[d][i].node) {
+          if (S.zoneBad++ < 20) Diag::Log("!!! FastZoneSort: axis %d differs at %u of %u", d, (unsigned)i, (unsigned)keys[d].size());
+          break;
+        }
     }
   }
   AT(int, sorter, 0x40) = 1;
@@ -122,11 +159,15 @@ void __fastcall ZoneUpdate_h(void* sorter, void* edx, void* object) {
 //   buffer: +08 data, +0C position in bytes (rounded up), +10 position in bits
 // =====================================================================================================
 static void BitsTo(unsigned char* out, const unsigned char* data, unsigned pos, unsigned bits) {
-  const unsigned char* in = data + (pos >> 3); unsigned shift = pos & 7, bytes = bits >> 3, rest = bits & 7;
-  if (!shift) for (unsigned i = 0; i < bytes; i++) out[i] = in[i];
-  else for (unsigned i = 0; i < bytes; i++) out[i] = (unsigned char)((in[i] >> shift) | (in[i + 1] << (8 - shift)));
-  if (rest) {                                           // the upper bits of the last byte keep their value
-    unsigned v = in[bytes] >> shift; if (shift + rest > 8) v |= in[bytes + 1] << (8 - shift);
+  const unsigned char* in = data + (pos >> 3);
+  unsigned shift = pos & 7, bytes = bits >> 3, rest = bits & 7;
+  if (!shift)
+    for (unsigned i = 0; i < bytes; i++) out[i] = in[i];
+  else
+    for (unsigned i = 0; i < bytes; i++) out[i] = (unsigned char)((in[i] >> shift) | (in[i + 1] << (8 - shift)));
+  if (rest) {  // the upper bits of the last byte keep their value
+    unsigned v = in[bytes] >> shift;
+    if (shift + rest > 8) v |= in[bytes + 1] << (8 - shift);
     unsigned mask = (1u << rest) - 1;
     out[bytes] = (unsigned char)((out[bytes] & ~mask) | (v & mask));
   }
@@ -136,10 +177,11 @@ unsigned __fastcall ReadBits_h(void*, void*, void*, unsigned);
 auto Hook_ReadBits = HOOK(ENG(0x00441180, 0x0043D380), &ReadBits_h);
 unsigned __fastcall ReadBits_h(void* buf, void* edx, void* out, unsigned bits) {
   if (!Active(OPT_Buffer)) return Hook_ReadBits(buf, edx, out, bits);
-  unsigned& pos = AT(unsigned, buf, 0x10); const unsigned char* data = AT(const unsigned char*, buf, 8);
+  unsigned& pos = AT(unsigned, buf, 0x10);
+  const unsigned char* data = AT(const unsigned char*, buf, 8);
   S.bitReads++;
   if (g_optMode[OPT_Buffer] == 3) {
-    static std::vector<unsigned char> mine;             // main thread only
+    static std::vector<unsigned char> mine;  // main thread only
     mine.assign((unsigned char*)out, (unsigned char*)out + ((bits + 7) >> 3));
     BitsTo(mine.data(), data, pos, bits);
     unsigned r = Hook_ReadBits(buf, edx, out, bits);
@@ -157,7 +199,8 @@ unsigned __fastcall ReadBits_h(void* buf, void* edx, void* out, unsigned bits) {
 // tabs are dropped. Binary mode: ends at NUL or LF. The text is appended in pieces of 5000 characters, each up to its first NUL.
 static const char* BufferLine(const char* p, bool binary, std::string& acc) {
   acc.clear();
-  bool cut = false; int n = 0;                          // a NUL drops the rest of its piece
+  bool cut = false;
+  int n = 0;  // a NUL drops the rest of its piece
   char c = *p++;
   if (c == 0x0A || (binary && !c)) return p;
   for (;;) {
@@ -165,7 +208,10 @@ static const char* BufferLine(const char* p, bool binary, std::string& acc) {
     if (binary || c != 0x09) {
       if (!c) cut = true;
       if (!cut) acc += c;
-      if (++n == 5000) { n = 0; cut = false; }
+      if (++n == 5000) {
+        n = 0;
+        cut = false;
+      }
     }
     c = *p++;
     if (c == 0x0A || (binary && !c)) return p;
@@ -176,19 +222,24 @@ void __fastcall ArcLine_h(void*, void*);
 auto Hook_ArcLine = HOOK(ENG(0x00525300, 0x00514750), &ArcLine_h);
 void __fastcall ArcLine_h(void* arc, void* str) {
   void* buf = AT(void*, arc, 0x30);
-  if (!AT(int, arc, 0x24) || !buf || !Active(OPT_Buffer) || (AT(unsigned, buf, 0x10) & 7) || AT(unsigned, buf, 0x10) >> 3 != AT(unsigned, buf, 0xC)) { Hook_ArcLine(arc, str); return; }
-  static std::string acc;                               // main thread only
+  if (!AT(int, arc, 0x24) || !buf || !Active(OPT_Buffer) || (AT(unsigned, buf, 0x10) & 7) || AT(unsigned, buf, 0x10) >> 3 != AT(unsigned, buf, 0xC)) {
+    Hook_ArcLine(arc, str);
+    return;
+  }
+  static std::string acc;  // main thread only
   const char* data = AT(const char*, buf, 8);
   const bool binary = AT(int, arc, 0x3C) != 0;
   if (g_optMode[OPT_Buffer] != 3) {
     const char* p = data + AT(unsigned, buf, 0xC);
-    if (!binary) while (*p == 0x09) p++;
+    if (!binary)
+      while (*p == 0x09) p++;
     const char* stop = FindSpecial(p, binary);
     if (stop - p < 5000 && (binary || *stop == 0x0A || *stop == 0x0D)) {
       SetText(str, p, (unsigned)(stop - p));
       S.bufLines++;
       const unsigned next = (unsigned)(stop + 1 - data);
-      AT(unsigned, buf, 0x10) = next * 8; AT(unsigned, buf, 0xC) = next;
+      AT(unsigned, buf, 0x10) = next * 8;
+      AT(unsigned, buf, 0xC) = next;
       return;
     }
   }
@@ -201,7 +252,8 @@ void __fastcall ArcLine_h(void* arc, void* str) {
     return;
   }
   *(zSTRING*)str = acc.c_str();
-  AT(unsigned, buf, 0x10) = end * 8; AT(unsigned, buf, 0xC) = end;
+  AT(unsigned, buf, 0x10) = end * 8;
+  AT(unsigned, buf, 0xC) = end;
 }
 
 // =====================================================================================================
@@ -210,20 +262,30 @@ void __fastcall ArcLine_h(void* arc, void* str) {
 //   parser: +10 symbol table { +08 symbols, +10 count }; list: { indices, alloc, count }
 //   symbol: +1C object, +20 bits 12-15 type (7 = instance)
 // =====================================================================================================
-struct VarTable { const int* idx = nullptr; int n = 0; char** syms = nullptr; std::vector<void**> vars; };
+struct VarTable {
+  const int* idx = nullptr;
+  int n = 0;
+  char** syms = nullptr;
+  std::vector<void**> vars;
+};
 static bool g_varsStale = false;
 void __fastcall VarReset_h(void*, void*, void*, void*);
 auto Hook_VarReset = HOOK(ENG(0x00796BC0, 0x006ED540), &VarReset_h);
 void __fastcall VarReset_h(void* parser, void* edx, void* list, void* object) {
-  static const unsigned char getSymbol[] = { 0x8B, 0x44, 0x24, 0x04, 0x85, 0xC0, 0x7C }, getAdr[] = { 0x8B, 0x41, 0x1C, 0xC3 }, setAdr[] = { 0x8B, 0x44, 0x24, 0x04, 0x89, 0x41, 0x1C };
-  if (!Active(OPT_VarReset) || !Unchanged(ENG(0x007A3EE0, 0x006FA410), getSymbol, sizeof(getSymbol)) || !Unchanged(ENG(0x007A1DC0, 0x006F84C0), getAdr, sizeof(getAdr)) || !Unchanged(ENG(0x007A2F20, 0x006F9400), setAdr, sizeof(setAdr))) {
-    Hook_VarReset(parser, edx, list, object); return;
+  static const unsigned char getSymbol[] = { 0x8B, 0x44, 0x24, 0x04, 0x85, 0xC0, 0x7C }, getAdr[] = { 0x8B, 0x41, 0x1C, 0xC3 },
+                             setAdr[] = { 0x8B, 0x44, 0x24, 0x04, 0x89, 0x41, 0x1C };
+  if (!Active(OPT_VarReset) || !Unchanged(ENG(0x007A3EE0, 0x006FA410), getSymbol, sizeof(getSymbol)) ||
+      !Unchanged(ENG(0x007A1DC0, 0x006F84C0), getAdr, sizeof(getAdr)) || !Unchanged(ENG(0x007A2F20, 0x006F9400), setAdr, sizeof(setAdr))) {
+    Hook_VarReset(parser, edx, list, object);
+    return;
   }
-  const int* idx = AT(const int*, list, 0); int n = AT(int, list, 8);
-  char** syms = AT(char**, parser, 0x18); int count = AT(int, parser, 0x20);
+  const int* idx = AT(const int*, list, 0);
+  int n = AT(int, list, 8);
+  char** syms = AT(char**, parser, 0x18);
+  int count = AT(int, parser, 0x20);
   S.varResets++;
   if (g_optMode[OPT_VarReset] == 3) {
-    static std::vector<unsigned> before;                // main thread only
+    static std::vector<unsigned> before;  // main thread only
     before.clear();
     for (int i = 0; i < n; i++) {
       char* s = idx[i] >= 0 && idx[i] < count ? syms[idx[i]] : nullptr;
@@ -232,23 +294,32 @@ void __fastcall VarReset_h(void* parser, void* edx, void* list, void* object) {
     Hook_VarReset(parser, edx, list, object);
     for (int i = 0; i < n; i++) {
       char* s = idx[i] >= 0 && idx[i] < count ? syms[idx[i]] : nullptr;
-      if (s && AT(unsigned, s, 0x1C) != before[i]) { if (S.varBad++ < 20) Diag::Log("!!! FastVarReset: variable %d differs", idx[i]); break; }
+      if (s && AT(unsigned, s, 0x1C) != before[i]) {
+        if (S.varBad++ < 20) Diag::Log("!!! FastVarReset: variable %d differs", idx[i]);
+        break;
+      }
     }
     return;
   }
   // The addresses of the variables of every class are kept for the session: one memory access per variable instead of four.
   static std::unordered_map<void*, VarTable> tables;
-  if (g_varsStale) { g_varsStale = false; tables.clear(); }
+  if (g_varsStale) {
+    g_varsStale = false;
+    tables.clear();
+  }
   VarTable& t = tables[list];
   if (t.idx != idx || t.n != n || t.syms != syms) {
-    t.idx = idx; t.n = n; t.syms = syms;
+    t.idx = idx;
+    t.n = n;
+    t.syms = syms;
     t.vars.clear();
     for (int i = 0; i < n; i++) {
       char* s = idx[i] >= 0 && idx[i] < count ? syms[idx[i]] : nullptr;
       if (s && (AT(unsigned, s, 0x20) & 0xF000) == 0x7000) t.vars.push_back(&AT(void*, s, 0x1C));
     }
   }
-  for (void** v : t.vars) if (*v == object) *v = nullptr;
+  for (void** v : t.vars)
+    if (*v == object) *v = nullptr;
 }
 
 // =====================================================================================================
@@ -258,26 +329,41 @@ void __fastcall VarReset_h(void* parser, void* edx, void* list, void* object) {
 // unusual (duplicate names, unsorted list) goes to the original.
 //   prototype: +48 animations, +50 count; animation: +24 name
 // =====================================================================================================
-struct AniTable { void** list = nullptr; int count = 0; bool usable = false; unsigned mask = 0; std::vector<std::pair<unsigned, int>> slots; };
+struct AniTable {
+  void** list = nullptr;
+  int count = 0;
+  bool usable = false;
+  unsigned mask = 0;
+  std::vector<std::pair<unsigned, int>> slots;
+};
 static std::unordered_map<void*, AniTable> g_aniTables;
-static void* g_aniLast = nullptr; static AniTable* g_aniLastTable = nullptr;
+static void* g_aniLast = nullptr;
+static AniTable* g_aniLastTable = nullptr;
 
 static unsigned HashText(const char* s, unsigned n) {
   unsigned h = 2166136261u ^ n;
-  for (; n >= 4; n -= 4, s += 4) { h = (h ^ *(const unsigned*)s) * 0x9E3779B1u; h ^= h >> 15; }
+  for (; n >= 4; n -= 4, s += 4) {
+    h = (h ^ *(const unsigned*)s) * 0x9E3779B1u;
+    h ^= h >> 15;
+  }
   for (; n; n--, s++) h = (h ^ (unsigned char)*s) * 16777619u;
   return h ^ (h >> 13);
 }
 static int CompareText(const void* a, const void* b) {  // like the original: bytes first, then length
-  unsigned x = ZLength(a), y = ZLength(b); int r = memcmp(ZText(a), ZText(b), x < y ? x : y);
+  unsigned x = ZLength(a), y = ZLength(b);
+  int r = memcmp(ZText(a), ZText(b), x < y ? x : y);
   return r ? r : x < y ? -1 : x > y;
 }
 static void* AniName(void* ani) { return (char*)ani + 0x24; }
 
 static void BuildAniTable(AniTable& t, void** list, int count) {
-  t.list = list; t.count = count; t.usable = false;
-  unsigned size = 16; while (size < (unsigned)count * 2) size *= 2;
-  t.mask = size - 1; t.slots.assign(size, { 0, -1 });
+  t.list = list;
+  t.count = count;
+  t.usable = false;
+  unsigned size = 16;
+  while (size < (unsigned)count * 2) size *= 2;
+  t.mask = size - 1;
+  t.slots.assign(size, { 0, -1 });
   for (int i = 0; i < count; i++) {
     if (!list[i] || (i && CompareText(AniName(list[i - 1]), AniName(list[i])) >= 0)) return;
     unsigned h = HashText(ZText(AniName(list[i])), ZLength(AniName(list[i]))), at = h & t.mask;
@@ -287,37 +373,54 @@ static void BuildAniTable(AniTable& t, void** list, int count) {
   t.usable = true;
 }
 
-void LoopOpts_ForgetModel(void* proto) {                // a model prototype is deleted
+void LoopOpts_ForgetModel(void* proto) {  // a model prototype is deleted
   if (g_aniTables.empty() || !IsMainThread()) return;
-  g_aniTables.erase(proto); g_aniLast = nullptr;
+  g_aniTables.erase(proto);
+  g_aniLast = nullptr;
 }
 
 int __fastcall SearchAni_h(void*, void*);
 auto Hook_SearchAni = HOOK(ENG(0x00589FC0, 0x0056F850), &SearchAni_h);
 int __fastcall SearchAni_h(void* proto, void* name) {
   if (!Active(OPT_AniSearch)) return Hook_SearchAni(proto, name);
-  void** list = AT(void**, proto, 0x48); int count = AT(int, proto, 0x50);
+  void** list = AT(void**, proto, 0x48);
+  int count = AT(int, proto, 0x50);
   if (count < 8 || !list) return Hook_SearchAni(proto, name);
-  if (proto != g_aniLast) { g_aniLastTable = &g_aniTables[proto]; g_aniLast = proto; }
+  if (proto != g_aniLast) {
+    g_aniLastTable = &g_aniTables[proto];
+    g_aniLast = proto;
+  }
   AniTable& t = *g_aniLastTable;
   if (t.list != list || t.count != count) {
     // while a model is being loaded the list grows with every search: wait until it stays the same
     bool settled = t.list == list && t.count == -count;
-    if (!settled) { t.list = list; t.count = -count; t.usable = false; return Hook_SearchAni(proto, name); }
+    if (!settled) {
+      t.list = list;
+      t.count = -count;
+      t.usable = false;
+      return Hook_SearchAni(proto, name);
+    }
     BuildAniTable(t, list, count);
   }
   if (!t.usable) return Hook_SearchAni(proto, name);
-  const char* s = ZText(name); unsigned n = ZLength(name), h = HashText(s, n);
+  const char* s = ZText(name);
+  unsigned n = ZLength(name), h = HashText(s, n);
   int found = -1;
   for (unsigned at = h & t.mask; t.slots[at].second >= 0; at = (at + 1) & t.mask)
     if (t.slots[at].first == h) {
       void* have = AniName(list[t.slots[at].second]);
-      if (ZLength(have) == n && memcmp(ZText(have), s, n) == 0) { found = t.slots[at].second; break; }
+      if (ZLength(have) == n && memcmp(ZText(have), s, n) == 0) {
+        found = t.slots[at].second;
+        break;
+      }
     }
   S.aniFast++;
   if (g_optMode[OPT_AniSearch] == 3) {
     int real = Hook_SearchAni(proto, name);
-    if (real != found) { if (S.aniBad++ < 20) Diag::Log("!!! FastAniSearch: %.60s: %d, the original found %d", s, found, real); return real; }
+    if (real != found) {
+      if (S.aniBad++ < 20) Diag::Log("!!! FastAniSearch: %.60s: %d, the original found %d", s, found, real);
+      return real;
+    }
   }
   return found;
 }
@@ -328,19 +431,36 @@ int __fastcall SearchAni_h(void* proto, void* name) {
 // own, characters of "skip" separate words. The original appends the word character by character.
 // =====================================================================================================
 static bool PickRange(const void* self, unsigned n, const void* single, const void* skip, const char*& from, const char*& to) {
-  const char* t = ZText(self); int len = AT(int, self, 0xC);
-  const char* a = ZText(single), * b = ZText(skip); unsigned an = ZLength(single), bn = ZLength(skip);
-  auto in = [](const char* set, unsigned cnt, char c) { for (unsigned i = 0; i < cnt; i++) if (set[i] == c) return true; return false; };
+  const char* t = ZText(self);
+  int len = AT(int, self, 0xC);
+  const char *a = ZText(single), *b = ZText(skip);
+  unsigned an = ZLength(single), bn = ZLength(skip);
+  auto in = [](const char* set, unsigned cnt, char c) {
+    for (unsigned i = 0; i < cnt; i++)
+      if (set[i] == c) return true;
+    return false;
+  };
   bool word = false;
   for (int i = 0; i < len; i++) {
-    char c = t[i]; bool start;
-    if (in(b, bn, c)) { word = false; continue; }
-    if (in(a, an, c)) { start = --n == 0; if (!start) word = false; }
-    else if (!word) { word = true; start = --n == 0; }
-    else continue;
+    char c = t[i];
+    bool start;
+    if (in(b, bn, c)) {
+      word = false;
+      continue;
+    }
+    if (in(a, an, c)) {
+      start = --n == 0;
+      if (!start) word = false;
+    } else if (!word) {
+      word = true;
+      start = --n == 0;
+    } else continue;
     if (!start) continue;
     from = to = t + i;
-    if (in(a, an, c)) { to++; return true; }
+    if (in(a, an, c)) {
+      to++;
+      return true;
+    }
     while (*to && !in(b, bn, *to) && !in(a, an, *to)) to++;
     return true;
   }
@@ -351,8 +471,8 @@ void* __fastcall PickWord_h(void*, void*, void*, unsigned, void*, void*);
 auto Hook_PickWord = HOOK(ENG(0x0046AF80, 0x00465DB0), &PickWord_h);
 void* __fastcall PickWord_h(void* self, void* edx, void* result, unsigned n, void* single, void* skip) {
   if (!Active(OPT_Words)) return Hook_PickWord(self, edx, result, n, single, skip);
-  static std::string word;                              // main thread only
-  const char* from = "", * to = from;
+  static std::string word;  // main thread only
+  const char *from = "", *to = from;
   PickRange(self, n, single, skip, from, to);
   word.assign(from, to - from);
   S.words++;
@@ -362,15 +482,22 @@ void* __fastcall PickWord_h(void* self, void* edx, void* result, unsigned n, voi
       if (S.wordBad++ < 20) Diag::Log("!!! FastWords: word is '%.60s', the original has '%.60s'", word.c_str(), ZText(r));
     return r;
   }
-  return ((void*(__thiscall*)(void*, const char*))ENG(0x004010C0, 0x004013A0))(result, word.c_str());   // zSTRING::zSTRING(char const*)
+  return ((void*(__thiscall*)(void*, const char*))ENG(0x004010C0, 0x004013A0))(result, word.c_str());  // zSTRING::zSTRING(char const*)
 }
 
 // =====================================================================================================
-void LoopOpts_SessionBegin() { g_varsStale = true; g_aniTables.clear(); g_aniLast = nullptr; }
-
-void LoopOpts_WriteStats(FILE* f) {
-  fprintf(f, "     zone sorts: %ld of %ld entries BAD=%ld  buffer: lines=%ld reads=%ld BAD=%ld  variable resets: %ld BAD=%ld  animation searches: %ld (%u models) BAD=%ld  words: %ld BAD=%ld\n",
-          S.zoneSorts, S.zoneCount, S.zoneBad, S.bufLines, S.bitReads, S.bitBad, S.varResets, S.varBad, S.aniFast, (unsigned)g_aniTables.size(), S.aniBad, S.words, S.wordBad);
+void LoopOpts_SessionBegin() {
+  g_varsStale = true;
+  g_aniTables.clear();
+  g_aniLast = nullptr;
 }
 
-} // namespace GOTHIC_ENGINE
+void LoopOpts_WriteStats(FILE* f) {
+  fprintf(
+      f,
+      "     zone sorts: %ld of %ld entries BAD=%ld  buffer: lines=%ld reads=%ld BAD=%ld  variable resets: %ld BAD=%ld  animation searches: %ld (%u models) BAD=%ld  words: %ld BAD=%ld\n",
+      S.zoneSorts, S.zoneCount, S.zoneBad, S.bufLines, S.bitReads, S.bitBad, S.varResets, S.varBad, S.aniFast, (unsigned)g_aniTables.size(), S.aniBad, S.words,
+      S.wordBad);
+}
+
+}  // namespace GOTHIC_ENGINE

@@ -40,8 +40,19 @@ static long long g_since = 0;
 static long g_soundsAgain = 0;
 static std::unordered_set<std::string> g_soundsSeen;
 
-static long long Ticks() { LARGE_INTEGER c; QueryPerformanceCounter(&c); return c.QuadPart; }
-static double TicksPerMs() { static double f = [] { LARGE_INTEGER q; QueryPerformanceFrequency(&q); return q.QuadPart / 1000.0; }(); return f; }
+static long long Ticks() {
+  LARGE_INTEGER c;
+  QueryPerformanceCounter(&c);
+  return c.QuadPart;
+}
+static double TicksPerMs() {
+  static double f = [] {
+    LARGE_INTEGER q;
+    QueryPerformanceFrequency(&q);
+    return q.QuadPart / 1000.0;
+  }();
+  return f;
+}
 
 struct Timed {
   int before;
@@ -70,30 +81,54 @@ typedef int(__cdecl* Static4)(void*, void*, void*, void*);
 typedef void*(__cdecl* Static2)(void*, void*);
 typedef void*(__cdecl* Static1)(void*);
 
-template<typename F> struct Lazy {
+template <typename F> struct Lazy {
   Union::Hook<F>* hook = nullptr;
   void Set(unsigned addr, F fn) { hook = new Union::Hook<F>(Union::CreateHook((void*)addr, fn, Union::HookType::Hook_Detours)); }
   operator F() { return (F)*hook; }
 };
 
 static Lazy<IntThis0> Real_Texture;
-static int __fastcall Texture_h(void* s, void* e) { Timed t(P_TEXTURE); return ((IntThis0)Real_Texture)(s, e); }
+static int __fastcall Texture_h(void* s, void* e) {
+  Timed t(P_TEXTURE);
+  return ((IntThis0)Real_Texture)(s, e);
+}
 static Lazy<Static1> Real_Mesh;
-static void* __cdecl Mesh_h(void* n) { Timed t(P_MESH); return ((Static1)Real_Mesh)(n); }
+static void* __cdecl Mesh_h(void* n) {
+  Timed t(P_MESH);
+  return ((Static1)Real_Mesh)(n);
+}
 static Lazy<Static2> Real_Model;
-static void* __cdecl Model_h(void* n, void* b) { Timed t(P_MODEL); return ((Static2)Real_Model)(n, b); }
+static void* __cdecl Model_h(void* n, void* b) {
+  Timed t(P_MODEL);
+  return ((Static2)Real_Model)(n, b);
+}
 static Lazy<Static4> Real_Body;
-static int __cdecl Body_h(void* a, void* b, void* c, void* d) { Timed t(P_MODEL); return ((Static4)Real_Body)(a, b, c, d); }
+static int __cdecl Body_h(void* a, void* b, void* c, void* d) {
+  Timed t(P_MODEL);
+  return ((Static4)Real_Body)(a, b, c, d);
+}
 static Lazy<Static1> Real_Morph;
-static void* __cdecl Morph_h(void* n) { Timed t(P_MODEL); return ((Static1)Real_Morph)(n); }
+static void* __cdecl Morph_h(void* n) {
+  Timed t(P_MODEL);
+  return ((Static1)Real_Morph)(n);
+}
 static Lazy<This0> Real_Wake;
-static void __fastcall Wake_h(void* s, void* e) { Timed t(P_NPC); ((This0)Real_Wake)(s, e); }
+static void __fastcall Wake_h(void* s, void* e) {
+  Timed t(P_NPC);
+  ((This0)Real_Wake)(s, e);
+}
 static Lazy<This0> Real_Insert;
-static void __fastcall Insert_h(void* s, void* e) { Timed t(P_SPAWN); ((This0)Real_Insert)(s, e); }
+static void __fastcall Insert_h(void* s, void* e) {
+  Timed t(P_SPAWN);
+  ((This0)Real_Insert)(s, e);
+}
 static Lazy<This0> Real_Sound;
 static void __fastcall Sound_h(void* wave, void* e) {
   // +04 data: already loaded, nothing to do
-  if (AT(void*, wave, 4)) { ((This0)Real_Sound)(wave, e); return; }
+  if (AT(void*, wave, 4)) {
+    ((This0)Real_Sound)(wave, e);
+    return;
+  }
   Timed t(P_SOUND);
   if (IsMainThread()) {
     // zCWaveData::GetName returns a zSTRING by value
@@ -121,13 +156,22 @@ static void Install() {
 static long g_frames = 0, g_slowFrames = 0;
 
 static void WriteFrame(double ms, bool saving) {
-  SYSTEMTIME st; GetLocalTime(&st);
+  SYSTEMTIME st;
+  GetLocalTime(&st);
   char line[600];
   int n = sprintf(line, "%04d-%02d-%02d %02d:%02d:%02d,%.1f,%d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, ms, saving ? 1 : 0);
   double known = 0;
-  for (int i = 0; i < P_COUNT; i++) { double part = g_ticks[i] / TicksPerMs(); known += part; n += sprintf(line + n, ",%.1f,%ld", part, g_calls[i]); }
+  for (int i = 0; i < P_COUNT; i++) {
+    double part = g_ticks[i] / TicksPerMs();
+    known += part;
+    n += sprintf(line + n, ",%.1f,%ld", part, g_calls[i]);
+  }
   float x = 0, y = 0, z = 0;
-  if (oCNpc::player) { x = AT(float, oCNpc::player, 0x48); y = AT(float, oCNpc::player, 0x58); z = AT(float, oCNpc::player, 0x68); }
+  if (oCNpc::player) {
+    x = AT(float, oCNpc::player, 0x48);
+    y = AT(float, oCNpc::player, 0x58);
+    z = AT(float, oCNpc::player, 0x68);
+  }
   sprintf(line + n, ",%.1f,%ld,%.0f,%.0f,%.0f\n", ms - known, g_soundsAgain, x, y, z);
   std::string text = line, path = Diag::Dir() + "stutter.csv";
   Diag::Later([text, path] {
@@ -157,14 +201,20 @@ void Stutter_OnFrame(int sessions) {
   static int lastSessions = -1;
   static bool installed = false;
   if (g_stutterMs <= 0) return;
-  if (!installed) { installed = true; Install(); }
+  if (!installed) {
+    installed = true;
+    Install();
+  }
   long long now = Ticks();
   double ms = last ? (now - last) / TicksPerMs() : 0;
   last = now;
   // longer than two seconds: a menu or another window was open
   if (sessions == lastSessions && ms > 0 && ms < 2000) {
     g_frames++;
-    if (ms > g_stutterMs) { g_slowFrames++; WriteFrame(ms, BackgroundSave_Running()); }
+    if (ms > g_stutterMs) {
+      g_slowFrames++;
+      WriteFrame(ms, BackgroundSave_Running());
+    }
   }
   // samples of slow frames, but not of loads
   Sampler::FrameDone(sessions == lastSessions && ms > g_stutterMs && ms < 2000);
@@ -175,7 +225,9 @@ void Stutter_OnFrame(int sessions) {
 }
 
 void Stutter_LogTotals() {
-  if (g_frames) Diag::Log("frames: %ld, slower than %d ms: %ld, sounds loaded: %u different, %ld again", g_frames, g_stutterMs, g_slowFrames, (unsigned)g_soundsSeen.size(), g_soundsAgain);
+  if (g_frames)
+    Diag::Log("frames: %ld, slower than %d ms: %ld, sounds loaded: %u different, %ld again", g_frames, g_stutterMs, g_slowFrames, (unsigned)g_soundsSeen.size(),
+              g_soundsAgain);
 }
 
 // ---------------------------------------------------------------- sound cache
@@ -201,10 +253,13 @@ void SoundCache_OnFrame() {
     if (!time) continue;
     static int oldBytes = bytes;
     static unsigned oldTime = time;
-    if (!logged) { logged = true; Diag::Log("sound cache: the engine uses %d KB and %u ms", bytes >> 10, time); }
+    if (!logged) {
+      logged = true;
+      Diag::Log("sound cache: the engine uses %d KB and %u ms", bytes >> 10, time);
+    }
     bytes = enough && g_soundCacheMB > 0 && (g_soundCacheMB << 20) > oldBytes ? g_soundCacheMB << 20 : oldBytes;
     time = enough && g_soundCacheMs > 0 && (unsigned)g_soundCacheMs > oldTime ? (unsigned)g_soundCacheMs : oldTime;
   }
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

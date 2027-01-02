@@ -5,7 +5,7 @@
 
 namespace lab {
 namespace {
-bool alive(Word vob, Word world, Word wanted) {   // a freed object keeps no valid class chain, home world or reference count for long
+bool alive(Word vob, Word world, Word wanted) {  // a freed object keeps no valid class chain, home world or reference count for long
   const auto at = [](Word p, unsigned offset) { return *reinterpret_cast<Word*>(p + offset); };
   __try {
     if (at(vob, 0) < 0x82E000 || at(vob, 0) > 0x8A0000 || int(at(vob, 4)) <= 0 || (at(vob, 0xB8) && at(vob, 0xB8) != world)) return false;
@@ -47,12 +47,13 @@ std::string strays() {
   probing = true;
   uncounted(&ogame->GetGameWorld()->globalVobTree, perceived, lost);
   probing = false;
-  return text("strays=%d lost=%u listed=%u by=%s", player->_GetClassDef()->numLivingObjects - int(here.size()), lost, unsigned(listed.size()), by.empty() ? "nobody" : by.c_str());
+  return text("strays=%d lost=%u listed=%u by=%s", player->_GetClassDef()->numLivingObjects - int(here.size()), lost, unsigned(listed.size()),
+              by.empty() ? "nobody" : by.c_str());
 }
 
 std::string checkLists() {
   const Word world = Word(Gothic_II_Addon::ogame->GetGameWorld());
-  const Word classes[] = {0x00AB3510, 0x00AB1E20, 0x00AB1168};   // oCVob, oCNpc, oCItem
+  const Word classes[] = { 0x00AB3510, 0x00AB1E20, 0x00AB1168 };  // oCVob, oCNpc, oCItem
   unsigned count[3]{}, gone = 0, twice = 0;
   for (int i = 0; i < 3; ++i) {
     Word before = 0;

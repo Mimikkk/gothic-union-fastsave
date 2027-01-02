@@ -42,7 +42,7 @@ struct Composer {
   const Blocks& blocks;
   const Layout& layout;
   Bytes& out;
-  std::vector<int> numbers, inner;   // of the archive, -1: not written yet
+  std::vector<int> numbers, inner;  // of the archive, -1: not written yet
   int next = 0;
 
   int& number(int id) { return id >= 0 ? numbers[id] : inner[~id]; }
@@ -69,13 +69,16 @@ struct Composer {
     }
   }
   void range(const char* data, Word from, Word end, const Event*& e, const Event* last) {
-    while (e < last && (e->at < end || (e->kind == Tree && e->at == end))) {   // the chunk around the tree has nothing else
+    while (e < last && (e->at < end || (e->kind == Tree && e->at == end))) {  // the chunk around the tree has nothing else
       const Event& now = *e++;
       const char* chunk = data + now.at;
       const char* name = chunk + 10;
       out.append(data + from, now.at - from);
       from = now.at + now.size;
-      if (now.kind == Tree) { tree(); continue; }
+      if (now.kind == Tree) {
+        tree();
+        continue;
+      }
       if (now.kind == Ref) {
         if (now.id >= 0 && !blocks.list[now.id].hidden) object(name, now.id);
         else reference(name, number(now.id));
@@ -83,7 +86,7 @@ struct Composer {
       }
       if (now.kind != Chunk) {
         int& n = number(now.id);
-        if (n >= 0) {   // another block brought it already
+        if (n >= 0) {  // another block brought it already
           reference(name, n);
           while (e < last && e->at < from) ++e;
           continue;
@@ -110,15 +113,15 @@ struct Broken {};
 struct Piece {
   enum What : Word { Object, Again, Nothing, Part };
   Word at, size;
-  Word body : 29, what : 3;   // body: of the header with the names
-  int number;                 // of the object in the archive
-  Word next = 0;              // the first piece that is not inside this one
+  Word body : 29, what : 3;  // body: of the header with the names
+  int number;                // of the object in the archive
+  Word next = 0;             // the first piece that is not inside this one
 };
 class Scan {
   const char* const file;
   const Word size;
   static bool readable(char c) { return c > 0x20 && c < 0x7F; }
-  Word nameSize(Word at, Word limit) const {   // without the zero, 0 when there is none
+  Word nameSize(Word at, Word limit) const {  // without the zero, 0 when there is none
     Word n = 0;
     while (at + 10 + n < limit && n < 60 && readable(file[at + 10 + n])) ++n;
     return n && at + 10 + n < limit && !file[at + 10 + n] ? n : 0;
@@ -131,7 +134,7 @@ class Scan {
     body = 11 + n + Word(strnlen(type, limit - at - 11 - n)) + 1;
     return body <= length;
   }
-  bool referring(Word at, Word length, Word limit, int number, Piece& p) const {   // or nothing
+  bool referring(Word at, Word length, Word limit, int number, Piece& p) const {  // or nothing
     if (length > 72) return false;
     const Word n = length - 13;
     if (!n || nameSize(at, limit) != n) return false;
@@ -160,21 +163,28 @@ public:
     for (Word at = start; at + 12 <= size;) {
       if (at >= limit) close(at);
       const Word length = load<Word>(file + at);
-      if (length < 13 || length > limit - at) { ++at; continue; }
+      if (length < 13 || length > limit - at) {
+        ++at;
+        continue;
+      }
       const int number = load<int>(file + at + 6);
       Word body = 0;
-      Piece p{at, length, 0, Piece::Object, number};
+      Piece p{ at, length, 0, Piece::Object, number };
       if (number == objects && object(at, length, limit, body)) p.body = body, ++objects;
-      else if (open.empty() || load<unsigned short>(file + at + 4)) { ++at; continue; }
-      else if (referring(at, length, limit, number, p)) {
+      else if (open.empty() || load<unsigned short>(file + at + 4)) {
+        ++at;
+        continue;
+      } else if (referring(at, length, limit, number, p)) {
         p.body = length;
         p.next = Word(pieces.size()) + 1;
         pieces.push_back(p);
         at += length;
         continue;
+      } else if (!number && part(at, length, limit)) p.what = Piece::Part, p.body = 12 + nameSize(at, limit);
+      else {
+        ++at;
+        continue;
       }
-      else if (!number && part(at, length, limit)) p.what = Piece::Part, p.body = 12 + nameSize(at, limit);
-      else { ++at; continue; }
       open.push_back(pieces.size());
       pieces.push_back(p);
       limit = at + length;
@@ -191,11 +201,11 @@ struct Splitter {
   const bool exact;
   Split& out;
   Blocks& blocks = out.blocks;
-  Scan scan{file, size};
+  Scan scan{ file, size };
   const std::vector<Piece>& pieces = scan.pieces;
-  std::vector<size_t> made;              // by archive number: its piece
-  std::vector<int> ids;                  // by archive number: its block, negative for a private one, INT_MIN: not seen yet
-  std::vector<int> holder, local;        // the block that has a private object last, and its number there
+  std::vector<size_t> made;        // by archive number: its piece
+  std::vector<int> ids;            // by archive number: its block, negative for a private one, INT_MIN: not seen yet
+  std::vector<int> holder, local;  // the block that has a private object last, and its number there
   int current = -1, inside = 0;
 
   const char* name(const Piece& p) const { return file + p.at + 10; }
@@ -204,7 +214,7 @@ struct Splitter {
 
   int add(int number, int parent) {
     if (number < 0 || number >= scan.objects) throw Broken();
-    if (ids[number] >= 0) throw Broken();   // twice in the world
+    if (ids[number] >= 0) throw Broken();  // twice in the world
     ids[number] = int(blocks.list.size());
     const Piece& p = pieces[made[number]];
     const char* const wanted = typeOf(p);
@@ -212,7 +222,7 @@ struct Splitter {
     const Type* type = nullptr;
     for (size_t i = out.types.size(); i-- && !type;)
       if (out.types[i]->version == version && out.types[i]->name == wanted) type = out.types[i].get();
-    if (!type) out.types.push_back(std::make_unique<Type>(Type{nullptr, wanted, version, false})), type = out.types.back().get();
+    if (!type) out.types.push_back(std::make_unique<Type>(Type{ nullptr, wanted, version, false })), type = out.types.back().get();
     Block b;
     b.type = type;
     b.begun = true;
@@ -228,10 +238,15 @@ struct Splitter {
       at += 4;
       return load<int>(file + at - 4);
     };
-    struct Open { int id, left; };
-    std::vector<Open> open{{World, out.layout.top = number()}};
+    struct Open {
+      int id, left;
+    };
+    std::vector<Open> open{ { World, out.layout.top = number() } };
     while (!open.empty()) {
-      if (open.back().left < 1) { open.pop_back(); continue; }
+      if (open.back().left < 1) {
+        open.pop_back();
+        continue;
+      }
       --open.back().left;
       if (i >= pieces.size() || at >= end) throw Broken();
       const Piece& p = pieces[i];
@@ -239,8 +254,8 @@ struct Splitter {
       const int id = add(p.number, open.back().id);
       at += p.size;
       const int children = number();
-      out.layout.nodes.push_back({id, children});
-      open.push_back({id, children});
+      out.layout.nodes.push_back({ id, children });
+      open.push_back({ id, children });
       i = p.next;
     }
     if (at != end) throw Broken();
@@ -253,7 +268,7 @@ struct Splitter {
 
   void reference(const char* called, int number, int id, Word start) {
     const Word n = behind(called);
-    blocks.events.push_back({blocks.bytes.used - start, id, Ref, 12 + n});
+    blocks.events.push_back({ blocks.bytes.used - start, id, Ref, 12 + n });
     putReference(blocks.bytes, called, n, number);
   }
   void length(Word from, size_t mark) {
@@ -271,7 +286,7 @@ struct Splitter {
     const Piece& p = pieces[made[number]];
     const Word from = blocks.bytes.used, nameSize = behind(called), typeSize = behind(typeOf(p));
     const size_t mark = blocks.events.size();
-    blocks.events.push_back({from - start, id, p.body == p.size ? Leaf : Def, 0});
+    blocks.events.push_back({ from - start, id, p.body == p.size ? Leaf : Def, 0 });
     header(blocks.bytes.add(10 + nameSize + typeSize), called, nameSize, typeOf(p), typeSize, load<unsigned short>(file + p.at + 4), local[number]);
     content(made[number], start);
     length(from, mark);
@@ -282,15 +297,18 @@ struct Splitter {
     Word from = around.at + around.body;
     for (size_t k = i + 1; k < around.next; k = pieces[k].next) {
       const Piece& p = pieces[k];
-      if (p.what == Piece::Nothing) continue;   // as plain bytes
+      if (p.what == Piece::Nothing) continue;  // as plain bytes
       blocks.bytes.append(file + from, p.at - from);
       from = p.at + p.size;
-      if (p.what != Piece::Part) { object(name(p), p.number, start); continue; }
+      if (p.what != Piece::Part) {
+        object(name(p), p.number, start);
+        continue;
+      }
       const Word at = blocks.bytes.used;
       const size_t mark = blocks.events.size();
-      blocks.events.push_back({at - start, 0, Chunk, 0});
+      blocks.events.push_back({ at - start, 0, Chunk, 0 });
       blocks.bytes.append(file + p.at, p.body);
-      if (current == out.layout.world && is(p, "VobTree")) blocks.events.push_back({blocks.bytes.used - start, 0, Tree, 0});
+      if (current == out.layout.world && is(p, "VobTree")) blocks.events.push_back({ blocks.bytes.used - start, 0, Tree, 0 });
       else content(k, start);
       length(at, mark);
     }
@@ -348,7 +366,7 @@ struct Splitter {
       if (p.what > Piece::Again || std::strncmp(name(p), "npc", 3)) continue;
       if (ids[p.number] < 0) add(p.number, Asleep);
       if (name(p)[3]) continue;
-      Spawn s{ids[p.number]};
+      Spawn s{ ids[p.number] };
       if (size - p.at - p.size < 16) throw Broken();
       std::memcpy(s.pos, file + p.at + p.size, 16);
       out.spawns.push_back(s);
@@ -371,7 +389,7 @@ struct Splitter {
 }
 
 void compose(const Blocks& blocks, const Layout& layout, Bytes& out) {
-  Composer c{blocks, layout, out};
+  Composer c{ blocks, layout, out };
   c.numbers.assign(blocks.list.size(), -1);
   c.inner.assign(blocks.privates, -1);
   out.append(layout.head.data(), Word(layout.head.size()));
@@ -381,7 +399,7 @@ void compose(const Blocks& blocks, const Layout& layout, Bytes& out) {
 }
 
 bool split(const char* file, Word size, Split& out, bool exact) {
-  Splitter s{file, size, exact, out};
+  Splitter s{ file, size, exact, out };
   try {
     s.run();
   } catch (const Broken&) { return false; }
@@ -389,7 +407,7 @@ bool split(const char* file, Word size, Split& out, bool exact) {
 }
 
 namespace {
-struct Walk {   // through a block: a damaged file must not lead out of it
+struct Walk {  // through a block: a damaged file must not lead out of it
   const char* p;
   const char* end;
   Word left() const { return Word(end - p); }
@@ -407,7 +425,7 @@ struct Walk {   // through a block: a damaged file must not lead out of it
 bool vob(const char* block, Vob& out) {
   out.type = block + 12;
   out.end = block + load<Word>(block);
-  Walk w{out.type + behind(out.type), out.end};
+  Walk w{ out.type + behind(out.type), out.end };
   if (w.p + 92 > w.end || load<int>(w.p) != 1) return false;
   out.box = w.p + 4;
   out.place = w.p + 28;
@@ -417,9 +435,9 @@ bool vob(const char* block, Vob& out) {
   if (has & 1) w.text();
   if (has & 2) out.name = w.text();
   if (has & 4) out.visual = w.text();
-  for (char bit : {8, 16, 32})   // visual, controls, event manager
+  for (char bit : { '\x08', '\x10', '\x20' })  // visual, controls, event manager
     if (has & bit) w.skip(w.left() < 4 ? 4 : load<Word>(w.p));
-  const Word body = 5 + (has & 64 ? 30 : 0);   // the state of its body
+  const Word body = 5 + (has & 64 ? 30 : 0);  // the state of its body
   if (w.left() < body) return false;
   out.sleep = w.p;
   out.rest = w.p + body;
@@ -433,19 +451,19 @@ bool measured(const char* block) {
 
 // The fields of oCMOB, oCMobInter and oCMobLockable in the order of their Archive.
 Lock lock(const Vob& door) {
-  Walk w{door.rest, door.end};
-  w.text(), w.skip(12);                   // name; hit points, damage, three flags, material
-  for (int i = 0; i < 3; ++i) w.text();   // destroyed visual, owner, guild
-  w.skip(5);                              // destroyed; state
-  for (int i = 0; i < 4; ++i) w.text();   // target, item, condition, function
-  w.skip(1);                              // rewind
+  Walk w{ door.rest, door.end };
+  w.text(), w.skip(12);                  // name; hit points, damage, three flags, material
+  for (int i = 0; i < 3; ++i) w.text();  // destroyed visual, owner, guild
+  w.skip(5);                             // destroyed; state
+  for (int i = 0; i < 4; ++i) w.text();  // target, item, condition, function
+  w.skip(1);                             // rewind
   const bool locked = w.left() && *w.p;
   w.skip(1);
   const char* const key = w.text();
-  return {locked, key, w.text()};
+  return { locked, key, w.text() };
 }
-const char* color(const Vob& light) {   // behind preset; type, range
-  Walk w{light.rest, light.end};
+const char* color(const Vob& light) {  // behind preset; type, range
+  Walk w{ light.rest, light.end };
   w.text(), w.skip(5);
   return w.left() < 4 ? "\xFF\xFF\xFF\xFF" : w.p;
 }
@@ -461,7 +479,7 @@ Hash hash(const void* from, size_t n, Hash h) {
 Hash hash(const char* text, Hash h) { return hash(text, std::strlen(text) + 1, h); }
 Hash first(int parent) { return Hash(parent + 7) * 0x9E3779B97F4A7C15ull; }
 
-Hash byBytes(const Blocks& blocks, int id, Hash h) {   // without the numbers of other blocks
+Hash byBytes(const Blocks& blocks, int id, Hash h) {  // without the numbers of other blocks
   const Block& b = blocks.list[id];
   const char* data = blocks.data(id);
   Word from = 0;
@@ -477,7 +495,7 @@ Hash byName(const Blocks& blocks, int id, Hash h, bool place) {
   Vob v;
   if (!vob(blocks.data(id), v)) return hash(blocks.data(id) + 12, h);
   h = hash(v.type, hash(v.name, hash(v.visual, h)));
-  if (!std::strncmp(v.type, "oCNpc:", 6) || !std::strncmp(v.type, "oCItem:", 7)) h = hash(Walk{v.rest, v.end}.text(), h);   // the name of the instance
+  if (!std::strncmp(v.type, "oCNpc:", 6) || !std::strncmp(v.type, "oCItem:", 7)) h = hash(Walk{ v.rest, v.end }.text(), h);  // the name of the instance
   return place ? hash(v.place, 48, h) : h;
 }
 std::vector<std::vector<int>> levels(const std::vector<int>& parents) {
@@ -494,7 +512,7 @@ std::vector<std::vector<int>> levels(const std::vector<int>& parents) {
 }
 
 Pairs match(const Side& a, const Side& b) {
-  Pairs pairs{std::vector<int>(a.blocks.list.size(), -1), std::vector<int>(b.blocks.list.size(), -1)};
+  Pairs pairs{ std::vector<int>(a.blocks.list.size(), -1), std::vector<int>(b.blocks.list.size(), -1) };
   const auto as = levels(a.parents), bs = levels(b.parents);
   using Keys = std::vector<std::pair<Hash, int>>;
   const auto keys = [](const Side& side, const std::vector<int>& level, const std::vector<int>& taken, const std::vector<int>* names, int how) {
@@ -502,7 +520,7 @@ Pairs match(const Side& a, const Side& b) {
     for (int id : level) {
       if (taken[id] >= 0) continue;
       int parent = side.parents[id];
-      if (parent >= 0 && names && (parent = (*names)[parent]) < 0) continue;   // the pair of the parent
+      if (parent >= 0 && names && (parent = (*names)[parent]) < 0) continue;  // the pair of the parent
       const Hash h = first(parent);
       out.emplace_back(how ? byName(side.blocks, id, h, how == 1) : byBytes(side.blocks, id, h), id);
     }
@@ -526,7 +544,8 @@ Pairs match(const Side& a, const Side& b) {
 
 bool alone(const Blocks& blocks, int i) {
   const Block& b = blocks.list[i];
-  return std::none_of(blocks.events.begin() + b.first, blocks.events.begin() + b.first + b.count, [&](const Event& e) { return e.kind == Ref && e.id >= 0 && e.id != i; });
+  return std::none_of(blocks.events.begin() + b.first, blocks.events.begin() + b.first + b.count,
+                      [&](const Event& e) { return e.kind == Ref && e.id >= 0 && e.id != i; });
 }
 
 bool settle(Blocks& blocks, int i, const char* now, Word size) {
@@ -543,20 +562,23 @@ bool settle(Blocks& blocks, int i, const char* now, Word size) {
 bool character(const char* block, Character& out) {
   Vob v;
   if (!vob(block, v)) return false;
-  Walk w{v.place + 48, v.end};
+  Walk w{ v.place + 48, v.end };
   const auto part = [&](int which) { out.at[which] = w.p; };
-  const auto number = [&] { w.skip(4); return load<int>(w.p - 4); };
+  const auto number = [&] {
+    w.skip(4);
+    return load<int>(w.p - 4);
+  };
   const auto chunk = [&] { w.skip(w.left() < 4 ? 4 : load<Word>(w.p)); };
   out.at[Length] = block, out.at[Head] = block + 4, out.at[Box] = v.box, out.at[Place] = v.place;
   part(Body);
   const char has = w.p[1];
   w.skip(11);
-  if ((has & 34) != 34) return false;   // name, event manager
-  for (char bit : {1, 2, 4})
+  if ((has & 34) != 34) return false;  // name, event manager
+  for (char bit : { '\x01', '\x02', '\x04' })
     if (has & bit) w.text();
   if (has & 8) chunk();
   part(Heights), part(Whom), part(Modes);
-  if (has & 16) {   // the engine puts the controls of some away
+  if (has & 16) {  // the engine puts the controls of some away
     // oCAIHuman::Archive: water level and 7 heights, whom it is about, 6 modes of walking and weapons; one of them is a byte.
     const char* const controls = w.p + (w.left() < 4 ? 0 : load<Word>(w.p));
     w.skip(10), w.text();
@@ -573,16 +595,16 @@ bool character(const char* block, Character& out) {
   part(Events), w.skip(2);
   part(Nature), chunk();
   if (w.p != events) return false;
-  w.skip(5 + (has & 64 ? 30 : 0)), w.text(), w.skip(16);   // sleep, body; instance, scale, fatness
+  w.skip(5 + (has & 64 ? 30 : 0)), w.text(), w.skip(16);  // sleep, body; instance, scale, fatness
   part(Overlays);
   for (int n = number(); n > 0 && w.left(); --n) w.text();
-  part(Numbers), w.skip(28);   // flags, guild, true guild, level, experience, points
-  for (int n = number(); n > 0 && w.left(); --n) chunk();   // talents
-  w.skip(15 + 68), w.text();   // ways of fighting; attributes, chances, missions; first state
+  part(Numbers), w.skip(28);                               // flags, guild, true guild, level, experience, points
+  for (int n = number(); n > 0 && w.left(); --n) chunk();  // talents
+  w.skip(15 + 68), w.text();                               // ways of fighting; attributes, chances, missions; first state
   part(Vars), w.skip(400);
   part(WayPoint), w.text();
-  part(Links), w.skip(16);     // attitudes, name, spells
-  if (w.left() < 100 || number()) return false;   // news
+  part(Links), w.skip(16);                       // attitudes, name, spells
+  if (w.left() < 100 || number()) return false;  // news
   chunk(), chunk(), w.skip(1);
   part(Pack), w.text();
   part(Bag);
@@ -593,22 +615,25 @@ bool character(const char* block, Character& out) {
     for (int i = 0; i < n && i < 30; ++i) {
       const bool used = w.left() && *w.p;
       w.skip(1);
-      if (std::strncmp(w.text(), "ZS_", 3)) { w = before; return false; }
+      if (std::strncmp(w.text(), "ZS_", 3)) {
+        w = before;
+        return false;
+      }
       if (used) chunk(), w.skip(1);
     }
     return n > 0 || !things;
   };
   for (int i = 0; i < things && w.left() > 4; ++i) {
     const auto thing = [&] { return w.left() > 20 && !std::strncmp(w.p + 10 + behind(w.p + 10), "oCItem:", 7); };
-    if (!thing()) w.skip(4);   // a rune in the spell book has its key behind it
+    if (!thing()) w.skip(4);  // a rune in the spell book has its key behind it
     if (!thing()) return false;
     chunk();
   }
   if (!slots() && (w.skip(4), !slots())) return false;
   part(State);
-  for (int i = 0; i < 2; ++i) w.skip(1), w.text(), w.skip(5);   // this state and the next
+  for (int i = 0; i < 2; ++i) w.skip(1), w.text(), w.skip(5);  // this state and the next
   w.skip(7);
-  if (w.left() < 60 || number()) return false;   // routines on top of the daily one
+  if (w.left() < 60 || number()) return false;  // routines on top of the daily one
   w.skip(22);
   part(Rest), w.text();
   out.at[Parts] = v.end;
@@ -616,8 +641,10 @@ bool character(const char* block, Character& out) {
 }
 
 namespace {
-enum Kind : char { Own, Same, Turned, Made, Given };   // Turned: a load may change the order in it. Given: see set() of the snapshot
-constexpr Kind kinds[Parts] = {Own, Same, Made, Given, Same, Made, Same, Made, Same, Given, Same, Turned, Same, Given, Given, Same, Given, Turned, Given, Same};
+enum Kind : char { Own, Same, Turned, Made, Given };  // Turned: a load may change the order in it. Given: see set() of the snapshot
+constexpr Kind kinds[Parts] = {
+  Own, Same, Made, Given, Same, Made, Same, Made, Same, Given, Same, Turned, Same, Given, Given, Same, Given, Turned, Given, Same
+};
 bool samePart(const Character& a, const Character& b, int part) { return a.size(part) == b.size(part) && !std::memcmp(a.at[part], b.at[part], a.size(part)); }
 }
 bool inRoutine(const char* block) {
@@ -648,7 +675,7 @@ bool sameCharacter(const char* file, const char* read) {
 }
 std::pair<Word, Word> overlays(const char* block) {
   Character c;
-  return character(block, c) ? std::pair{Word(c.at[Overlays] - block), c.size(Overlays)} : std::pair<Word, Word>{0, 0};
+  return character(block, c) ? std::pair{ Word(c.at[Overlays] - block), c.size(Overlays) } : std::pair<Word, Word>{ 0, 0 };
 }
 void sortOverlays(char* block) {
   Character c;
@@ -669,7 +696,7 @@ bool equal(const Blocks& a, int i, const Blocks& b, int k, const Pairs& pairs, b
   if (butBox) {
     Vob vob;
     if (!blocks::vob(p, vob) || std::memcmp(p, q, vob.box - p)) return false;
-    from = Word(vob.place - p);   // nothing in front of it refers to another object
+    from = Word(vob.place - p);  // nothing in front of it refers to another object
   }
   Word n = y.first;
   const Word last = y.first + y.count;
@@ -692,7 +719,7 @@ template <class F> void net(const Blocks& blocks, int world, F f) {
   for (Word i = b.first; i < b.first + b.count; ++i) {
     const Event& e = blocks.events[i];
     if ((e.kind != Def && e.kind != Ref) || e.id >= 0) continue;
-    Walk w{blocks.data(world) + e.at + 10, blocks.data(world) + e.at + e.size};
+    Walk w{ blocks.data(world) + e.at + 10, blocks.data(world) + e.at + e.size };
     const char* const name = w.text();
     if (std::strncmp(name, "way", 3)) continue;
     const bool brings = !std::strcmp(w.text(), "zCWaypoint");
@@ -705,8 +732,8 @@ std::vector<Point> points(const Blocks& blocks, int world) {
   net(blocks, world, [&](const Event&, const char*, bool brings, Walk w) {
     if (!brings) return;
     const char* const name = w.text();
-    w.skip(5);   // depth of the water, under water
-    if (w.left() >= 24) out.push_back({name, w.p});
+    w.skip(5);  // depth of the water, under water
+    if (w.left() >= 24) out.push_back({ name, w.p });
   });
   std::sort(out.begin(), out.end());
   return out;
@@ -718,14 +745,16 @@ unsigned long long ways(const Blocks& blocks, int world) {
     Hash& point = names[~e.id];
     if (brings) point = hash(w.text(), 0);
     if (name[3] == 'l') left = point;
-    else if (name[3] == 'r') sum += hash(&point, 8, left) + hash(&left, 8, point);   // from either end, and in any order
+    else if (name[3] == 'r') sum += hash(&point, 8, left) + hash(&left, 8, point);  // from either end, and in any order
   });
   return sum;
 }
 bool samePoints(const std::vector<Point>& a, const std::vector<Point>& b) {
   if (a.size() != b.size()) return false;
   for (size_t i = 0; i < a.size(); ++i)
-    if (std::strcmp(a[i].name, b[i].name) || std::memcmp(a[i].place - 5, b[i].place - 5, 5) || std::memcmp(a[i].place + 12, b[i].place + 12, 12) || (i && !std::strcmp(a[i - 1].name, a[i].name))) return false;
+    if (std::strcmp(a[i].name, b[i].name) || std::memcmp(a[i].place - 5, b[i].place - 5, 5) || std::memcmp(a[i].place + 12, b[i].place + 12, 12) ||
+        (i && !std::strcmp(a[i - 1].name, a[i].name)))
+      return false;
   return true;
 }
 }

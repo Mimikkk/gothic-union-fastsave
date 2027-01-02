@@ -43,7 +43,7 @@ static __declspec(naked) void InitByScript_stub() {
     pop eax
     jg full
     inc g_short
-    // the instruction that the jump has replaced
+        // the instruction that the jump has replaced
     mov edx, dword ptr [esi + 0x164]
     push 0x00711D95
     ret
@@ -89,7 +89,13 @@ static __declspec(naked) void UnpackEnd_stub() {
   }
 }
 
-struct Site { unsigned at; const char* function; void* stub; unsigned char original[5]; bool on; };
+struct Site {
+  unsigned at;
+  const char* function;
+  void* stub;
+  unsigned char original[5];
+  bool on;
+};
 static Site g_sites[] = {
   { 0x00711D8F, "OCITEM__INITBYSCRIPT_HOOK", (void*)&InitByScript_stub },
   { 0x00710A20, "OCNPCINVENTORY__UNPACKITEMSINCATEGORY_START_HOOK", (void*)&UnpackStart_stub },
@@ -98,11 +104,15 @@ static Site g_sites[] = {
 };
 
 static zCPar_Symbol* Symbol(int i) { return i >= 0 && i < parser->symtab.table.GetNum() ? parser->symtab.table[i] : nullptr; }
-static bool Named(int i, const char* name) { zCPar_Symbol* s = Symbol(i); return s && s->name.ToChar() && !strcmp(s->name.ToChar(), name); }
+static bool Named(int i, const char* name) {
+  zCPar_Symbol* s = Symbol(i);
+  return s && s->name.ToChar() && !strcmp(s->name.ToChar(), name);
+}
 
 // is this byte code the known one? -1 = a number of the symbol table, or of a function, which other versions of the scripts may have elsewhere
 static bool SameCode(const unsigned char* code, const short* known, int n) {
-  for (int i = 0; i < n; i++) if (known[i] >= 0 && code[i] != known[i]) return false;
+  for (int i = 0; i < n; i++)
+    if (known[i] >= 0 && code[i] != known[i]) return false;
   return true;
 }
 #define ANY -1, -1, -1, -1
@@ -111,7 +121,8 @@ static int Number(const unsigned char* code, int at) { return *(const int*)(code
 static bool KnownInitByScript(const unsigned char* c) {
   // push ESI, call _^, push itm, assign, push 0, use itm, push itm.magic, >, jump if zero, push ESI, call _^, push ITEM, assign,
   // use itm, push itm.magic, call MEM_CallByID, return
-  static const short known[] = { 0x41, ANY, 0x3D, ANY, 0x43, ANY, 0x4A, 0x40, 0, 0, 0, 0, 0x50, ANY, 0x41, ANY, 0x08, 0x4C, ANY, 0x41, ANY, 0x3D, ANY, 0x43, ANY, 0x4A, 0x50, ANY, 0x41, ANY, 0x3D, ANY, 0x3C };
+  static const short known[] = { 0x41, ANY, 0x3D, ANY, 0x43, ANY, 0x4A, 0x40, 0,    0,    0,   0,    0x50, ANY,  0x41, ANY, 0x08,
+                                 0x4C, ANY, 0x41, ANY, 0x3D, ANY, 0x43, ANY,  0x4A, 0x50, ANY, 0x41, ANY,  0x3D, ANY,  0x3C };
   if (!SameCode(c, known, (int)std::size(known))) return false;
   const int itm = Number(c, 11), magic = Number(c, 27);
   if (!Named(Number(c, 1), "ESI") || !Named(magic, "OCITEM.MAGIC") || Number(c, 22) != itm) return false;
@@ -125,8 +136,10 @@ static bool KnownUnpack(const unsigned char* c, int value) {
   // push TRUE / FALSE, push INSIDEUNPACKITEMS, =, return
   static const short known[] = { 0x41, ANY, 0x41, ANY, 0x09, 0x3C };
   if (!SameCode(c, known, (int)std::size(known))) return false;
-  zCPar_Symbol* constant = Symbol(Number(c, 1)), * inside = Symbol(Number(c, 6));
-  if (!constant || constant->ele != 1 || constant->single_intdata != value || !Named(Number(c, 6), "INSIDEUNPACKITEMS") || inside->type != zPAR_TYPE_INT || inside->ele != 1) return false;
+  zCPar_Symbol *constant = Symbol(Number(c, 1)), *inside = Symbol(Number(c, 6));
+  if (!constant || constant->ele != 1 || constant->single_intdata != value || !Named(Number(c, 6), "INSIDEUNPACKITEMS") || inside->type != zPAR_TYPE_INT ||
+      inside->ele != 1)
+    return false;
   g_inside = &inside->single_intdata;
   return true;
 }
@@ -151,8 +164,7 @@ static void Jump(Site& s, bool on) {
   if (on) {
     memcpy(s.original, (void*)s.at, 5);
     *(int*)(s.at + 1) = (int)s.stub - (int)(s.at + 5);
-  }
-  else memcpy((void*)s.at, s.original, 5);
+  } else memcpy((void*)s.at, s.original, 5);
   VirtualProtect((void*)s.at, 5, old, &old);
   FlushInstructionCache(GetCurrentProcess(), (void*)s.at, 5);
   s.on = on;
@@ -179,11 +191,12 @@ void ScriptHooks_On() {
   }
 }
 void ScriptHooks_Off() {
-  for (Site& s : g_sites) if (s.on) Jump(s, false);
+  for (Site& s : g_sites)
+    if (s.on) Jump(s, false);
   S.hooksShort += g_short;
   g_short = 0;
 }
 void ScriptHooks_WriteStats(FILE* f) { fprintf(f, "     script hooks without the script machine: %ld\n", S.hooksShort); }
 
 #endif
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

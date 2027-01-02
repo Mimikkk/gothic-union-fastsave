@@ -33,7 +33,10 @@ static uint64_t g_world = 0;
 
 static unsigned SlotOf(const TraceSlot& k) {
   unsigned h = 2166136261u;
-  for (int i = 0; i < 7; i++) { h = (h ^ ((const unsigned*)&k)[i]) * 0x9E3779B1u; h ^= h >> 15; }
+  for (int i = 0; i < 7; i++) {
+    h = (h ^ ((const unsigned*)&k)[i]) * 0x9E3779B1u;
+    h ^= h >> 15;
+  }
   return h & (kSlots - 1);
 }
 
@@ -71,25 +74,47 @@ static uint64_t HashWorld(void* tree) {
   void* mesh = AT(void*, tree, 0x0C);
   if (!mesh || !AT(void*, mesh, 0x50)) return 0;
   uint64_t h = 14695981039346656037ull;
-  auto add = [&](unsigned v) { h = (h ^ v) * 1099511628211ull; h ^= h >> 29; };
+  auto add = [&](unsigned v) {
+    h = (h ^ v) * 1099511628211ull;
+    h ^= h >> 29;
+  };
   const int n = AT(int, mesh, 0x34);
-  add(n); add(AT(int, mesh, 0x38)); add(AT(int, tree, 0x1C)); add(AT(int, tree, 0x20)); add(AT(int, tree, 0x24));
+  add(n);
+  add(AT(int, mesh, 0x38));
+  add(AT(int, tree, 0x1C));
+  add(AT(int, tree, 0x20));
+  add(AT(int, tree, 0x24));
   // polygon: +00 its vertices, +30 how many; vertex: +00 position. The mainland
   // has 1.5 million: a sample is enough to notice another version of a world
   for (int i = 0; i < n; i += 61) {
     void* p = PolygonAt(mesh, i);
     void** v = AT(void**, p, 0);
-    for (int k = 0, m = AT(unsigned char, p, 0x30); k < m; k++) { const unsigned* at = (const unsigned*)v[k]; add(at[0]); add(at[1]); add(at[2]); }
+    for (int k = 0, m = AT(unsigned char, p, 0x30); k < m; k++) {
+      const unsigned* at = (const unsigned*)v[k];
+      add(at[0]);
+      add(at[1]);
+      add(at[2]);
+    }
   }
   return h ? h : 1;
 }
 
-static std::string FileOf(uint64_t world) { char name[40]; sprintf(name, "world\\%016llX.bin", world); return Diag::Dir() + name; }
+static std::string FileOf(uint64_t world) {
+  char name[40];
+  sprintf(name, "world\\%016llX.bin", world);
+  return Diag::Dir() + name;
+}
 
 // ---------------------------------------------------------------- file
-struct Head { unsigned magic, version, slotSize, traces, lights, numbers; uint64_t world; };
+struct Head {
+  unsigned magic, version, slotSize, traces, lights, numbers;
+  uint64_t world;
+};
 static const unsigned kMagic = 0x4357465A, kVersion = 1;
-struct LightHead { LightKey key; unsigned count; };
+struct LightHead {
+  LightKey key;
+  unsigned count;
+};
 
 static bool ReadCache(void* tree) {
   FILE* f = fopen(FileOf(g_world).c_str(), "rb");
@@ -101,7 +126,9 @@ static bool ReadCache(void* tree) {
   bool ok = fread(&h, sizeof(h), 1, f) == 1 && h.magic == kMagic && h.version == kVersion && h.slotSize == sizeof(TraceSlot) && h.world == g_world &&
             h.traces <= kMost && h.lights <= 100000 && h.numbers <= 50000000;
   if (ok) {
-    traces.resize(h.traces); lights.resize(h.lights); numbers.resize(h.numbers);
+    traces.resize(h.traces);
+    lights.resize(h.lights);
+    numbers.resize(h.numbers);
     ok = fread(traces.data(), sizeof(TraceSlot), h.traces, f) == h.traces && fread(lights.data(), sizeof(LightHead), h.lights, f) == h.lights &&
          fread(numbers.data(), sizeof(int), h.numbers, f) == h.numbers;
   }
@@ -112,14 +139,23 @@ static bool ReadCache(void* tree) {
   for (const LightHead& l : lights) sum += l.count;
   ok = ok && sum == numbers.size();
   for (int i : numbers) ok = ok && i >= 0 && i < n;
-  for (const TraceSlot& t : traces) { const int i = (int)(size_t)t.poly; ok = ok && i >= -1 && i < n && (t.state == T_MISS || t.state == T_HIT); }
-  if (!ok) { Diag::Log("WorldCacheFile: %s is damaged, ignored", FileOf(g_world).c_str()); return false; }
+  for (const TraceSlot& t : traces) {
+    const int i = (int)(size_t)t.poly;
+    ok = ok && i >= -1 && i < n && (t.state == T_MISS || t.state == T_HIT);
+  }
+  if (!ok) {
+    Diag::Log("WorldCacheFile: %s is damaged, ignored", FileOf(g_world).c_str());
+    return false;
+  }
   for (TraceSlot& t : traces) {
     const int i = (int)(size_t)t.poly;
     t.poly = i < 0 ? nullptr : PolygonAt(mesh, i);
     bool found;
     TraceSlot* s = Trace_Find(t, &found);
-    if (!found) { *s = t; g_used++; }
+    if (!found) {
+      *s = t;
+      g_used++;
+    }
   }
   const int* at = numbers.data();
   std::vector<void*> set;
@@ -149,7 +185,9 @@ bool WorldCache_Use(void* tree) {
 }
 
 // the static world is about to be deleted
-void WorldCache_Drop(void* tree) { if (tree == g_tree) g_tree = nullptr; }
+void WorldCache_Drop(void* tree) {
+  if (tree == g_tree) g_tree = nullptr;
+}
 void WorldCache_NewLight() { g_newLights++; }
 bool WorldCache_WantsLights() { return g_worldCacheFile; }
 
@@ -175,8 +213,18 @@ void WorldCache_SessionEnd() {
   std::vector<int> numbers;
   Light_ForFile([&](const LightKey& key, const std::vector<void*>& polys) {
     const size_t before = numbers.size();
-    for (void* p : polys) { const int n = NumberOf(mesh, p); if (n < 0) { numbers.resize(before); return; } numbers.push_back(n); }
-    LightHead l; memset(&l, 0, sizeof(l)); l.key = key; l.count = (unsigned)polys.size();
+    for (void* p : polys) {
+      const int n = NumberOf(mesh, p);
+      if (n < 0) {
+        numbers.resize(before);
+        return;
+      }
+      numbers.push_back(n);
+    }
+    LightHead l;
+    memset(&l, 0, sizeof(l));
+    l.key = key;
+    l.count = (unsigned)polys.size();
     add(&l, sizeof(l));
     h.lights++;
   });
@@ -195,4 +243,4 @@ void WorldCache_SessionEnd() {
   });
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

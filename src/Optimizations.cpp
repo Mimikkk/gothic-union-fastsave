@@ -42,7 +42,10 @@ namespace GOTHIC_ENGINE {
 Stats S{};
 
 // engine string layout: zSTRING = { vtbl, std::string { alloc, char* ptr, size_t len, size_t cap } }
-static inline const char* ZPtr(const void* z) { const char* p = AT(const char* const, z, 8); return p ? p : ""; }
+static inline const char* ZPtr(const void* z) {
+  const char* p = AT(const char* const, z, 8);
+  return p ? p : "";
+}
 static inline unsigned ZLen(const void* z) { return AT(const unsigned, z, 12); }
 
 // =====================================================================================================
@@ -51,19 +54,30 @@ static inline unsigned ZLen(const void* z) { return AT(const unsigned, z, 12); }
 // head). Same algorithm, same probes, same side effect (a probe copies its vob name into wp->name),
 // but on an array snapshot of the list.
 // =====================================================================================================
-struct WpCache { void* net = nullptr; void* head = nullptr; std::vector<void*> arr; long calls = 0; };
+struct WpCache {
+  void* net = nullptr;
+  void* head = nullptr;
+  std::vector<void*> arr;
+  long calls = 0;
+};
 static WpCache g_wp;
 
 static void NearInvalidate();
-static void WpInvalidate() { g_wp.net = nullptr; g_wp.arr.clear(); NearInvalidate(); }
+static void WpInvalidate() {
+  g_wp.net = nullptr;
+  g_wp.arr.clear();
+  NearInvalidate();
+}
 
 static void WpBuild(void* net) {
   g_wp.arr.clear();
   for (void* node = AT(void*, net, 0x30); node; node = AT(void*, node, 8)) g_wp.arr.push_back(AT(void*, node, 4));
-  g_wp.net = net; g_wp.head = AT(void*, net, 0x30); g_wp.calls = 0;
+  g_wp.net = net;
+  g_wp.head = AT(void*, net, 0x30);
+  g_wp.calls = 0;
 }
 
-typedef void* (__thiscall* StrAssignFn)(void* self, const void* src, unsigned pos, unsigned n);
+typedef void*(__thiscall* StrAssignFn)(void* self, const void* src, unsigned pos, unsigned n);
 static const StrAssignFn StrAssign = (StrAssignFn)ENG(0x00402DC0, 0x00402E10);
 
 void* __fastcall GetWaypoint_h(void* net, const void* name);
@@ -74,22 +88,27 @@ void* __fastcall GetWaypoint_h(void* net, const void* name) {
   auto& a = g_wp.arr;
   int n = (int)a.size();
   if (n <= 0) return nullptr;
-  const char* q = ZPtr(name); unsigned ql = ZLen(name);
+  const char* q = ZPtr(name);
+  unsigned ql = ZLen(name);
   int lo = 0, hi = n - 1, mid = (lo + hi) / 2;
   for (;;) {
     char* wp = (char*)a[mid];
-    if (void* vob = AT(void*, wp, 0x70)) {                        // wp->name = wp->wpvob->GetObjectName()
+    if (void* vob = AT(void*, wp, 0x70)) {  // wp->name = wp->wpvob->GetObjectName()
       const zSTRING& on = ((zCObject*)vob)->GetObjectName();
       StrAssign(wp + 0x60, (const char*)&on + 4, 0, 0xFFFFFFFFu);
     }
-    const char* w = ZPtr(wp + 0x5C); unsigned wl = ZLen(wp + 0x5C);
+    const char* w = ZPtr(wp + 0x5C);
+    unsigned wl = ZLen(wp + 0x5C);
     int c = memcmp(q, w, ql < wl ? ql : wl);
     if (c == 0) c = ql < wl ? -1 : (ql != wl ? 1 : 0);
     else c = c < 0 ? -1 : 1;
     if (hi > lo) {
       if (c > 0) lo = mid + 1;
       else if (c < 0) hi = mid - 1;
-      else { S.fastWp++; return wp; }
+      else {
+        S.fastWp++;
+        return wp;
+      }
       mid = (lo + hi) / 2;
     } else {
       S.fastWp++;
@@ -105,23 +124,45 @@ void* __fastcall GetWaypoint_h(void* net, const void* name) {
 // into a list of their own, in the same order, and the original chooses from it.
 //   net: +30 list; node: +04 waypoint, +08 next; waypoint: +44 position; distance = |dx| + |dy| + |dz|
 // =====================================================================================================
-struct NearNode { void* unused; void* waypoint; NearNode* next; };
-struct NearCache { void* net = nullptr; void* head = nullptr; DWORD built = 0; int count = 0; std::vector<float> x, y, z; std::vector<void*> wp; };
+struct NearNode {
+  void* unused;
+  void* waypoint;
+  NearNode* next;
+};
+struct NearCache {
+  void* net = nullptr;
+  void* head = nullptr;
+  DWORD built = 0;
+  int count = 0;
+  std::vector<float> x, y, z;
+  std::vector<void*> wp;
+};
 static NearCache g_near;
 static void NearInvalidate() { g_near.net = nullptr; }
 
 static void NearBuild(void* net) {
   NearCache& n = g_near;
-  n.x.clear(); n.y.clear(); n.z.clear(); n.wp.clear();
+  n.x.clear();
+  n.y.clear();
+  n.z.clear();
+  n.wp.clear();
   for (void* node = AT(void*, net, 0x30); node; node = AT(void*, node, 8)) {
     void* wp = AT(void*, node, 4);
     n.wp.push_back(wp);
-    n.x.push_back(AT(float, wp, 0x44)); n.y.push_back(AT(float, wp, 0x48)); n.z.push_back(AT(float, wp, 0x4C));
+    n.x.push_back(AT(float, wp, 0x44));
+    n.y.push_back(AT(float, wp, 0x48));
+    n.z.push_back(AT(float, wp, 0x4C));
   }
   n.count = (int)n.wp.size();
   // full groups of four: the padding is never the nearest
-  while (n.x.size() & 3) { n.x.push_back(1e30f); n.y.push_back(1e30f); n.z.push_back(1e30f); }
-  n.net = net; n.head = AT(void*, net, 0x30); n.built = GetTickCount();
+  while (n.x.size() & 3) {
+    n.x.push_back(1e30f);
+    n.y.push_back(1e30f);
+    n.z.push_back(1e30f);
+  }
+  n.net = net;
+  n.head = AT(void*, net, 0x30);
+  n.built = GetTickCount();
 }
 
 void* __fastcall Nearest_h(void*, const float*);
@@ -151,7 +192,8 @@ void* __fastcall Nearest_h(void* net, const float* pos) {
   nodes.clear();
   for (int i = 0; i < size; i += 4) {
     int hit = _mm_movemask_ps(_mm_cmple_ps(distance(i), limit));
-    for (int k = 0; hit; k++, hit >>= 1) if ((hit & 1) && i + k < n.count) nodes.push_back({ nullptr, n.wp[i + k], nullptr });
+    for (int k = 0; hit; k++, hit >>= 1)
+      if ((hit & 1) && i + k < n.count) nodes.push_back({ nullptr, n.wp[i + k], nullptr });
   }
   if (nodes.empty()) return Hook_Nearest(net, pos);
   for (size_t i = 0; i + 1 < nodes.size(); i++) nodes[i].next = &nodes[i + 1];
@@ -169,27 +211,55 @@ void* __fastcall Nearest_h(void* net, const float* pos) {
 }
 
 // anything that may change the waypoint list drops the snapshot
-void* __fastcall WnIns1_h(void*, void*, float, float, float);       // returns the new zCWaypoint*
+void* __fastcall WnIns1_h(void*, void*, float, float, float);  // returns the new zCWaypoint*
 auto Hook_WnIns1 = HOOK(ENG(0x007ACFF0, 0x007033E0), &WnIns1_h);
-void* __fastcall WnIns1_h(void* s, void* e, float x, float y, float z) { WpInvalidate(); void* r = Hook_WnIns1(s, e, x, y, z); WpInvalidate(); return r; }
+void* __fastcall WnIns1_h(void* s, void* e, float x, float y, float z) {
+  WpInvalidate();
+  void* r = Hook_WnIns1(s, e, x, y, z);
+  WpInvalidate();
+  return r;
+}
 void __fastcall WnIns2_h(void*, void*, void*);
 auto Hook_WnIns2 = HOOK(ENG(0x007AD100, 0x007034F0), &WnIns2_h);
-void __fastcall WnIns2_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnIns2(s, e, a); WpInvalidate(); }
+void __fastcall WnIns2_h(void* s, void* e, void* a) {
+  WpInvalidate();
+  Hook_WnIns2(s, e, a);
+  WpInvalidate();
+}
 void __fastcall WnIns3_h(void*, void*, void*, void*, void*);
 auto Hook_WnIns3 = HOOK(ENG(0x007AD130, 0x00703520), &WnIns3_h);
-void __fastcall WnIns3_h(void* s, void* e, void* a, void* b, void* c) { WpInvalidate(); Hook_WnIns3(s, e, a, b, c); WpInvalidate(); }
+void __fastcall WnIns3_h(void* s, void* e, void* a, void* b, void* c) {
+  WpInvalidate();
+  Hook_WnIns3(s, e, a, b, c);
+  WpInvalidate();
+}
 void __fastcall WnDel_h(void*, void*, void*);
 auto Hook_WnDel = HOOK(ENG(0x007AD2B0, 0x007036A0), &WnDel_h);
-void __fastcall WnDel_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnDel(s, e, a); WpInvalidate(); }
+void __fastcall WnDel_h(void* s, void* e, void* a) {
+  WpInvalidate();
+  Hook_WnDel(s, e, a);
+  WpInvalidate();
+}
 void __fastcall WnUnarc_h(void*, void*, void*);
 auto Hook_WnUnarc = HOOK(ENG(0x007B2200, 0x00708530), &WnUnarc_h);
-void __fastcall WnUnarc_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnUnarc(s, e, a); WpInvalidate(); }
+void __fastcall WnUnarc_h(void* s, void* e, void* a) {
+  WpInvalidate();
+  Hook_WnUnarc(s, e, a);
+  WpInvalidate();
+}
 void __fastcall WnUnarcOld_h(void*, void*, void*);
 auto Hook_WnUnarcOld = HOOK(ENG(0x007B16F0, 0x00707A30), &WnUnarcOld_h);
-void __fastcall WnUnarcOld_h(void* s, void* e, void* a) { WpInvalidate(); Hook_WnUnarcOld(s, e, a); WpInvalidate(); }
+void __fastcall WnUnarcOld_h(void* s, void* e, void* a) {
+  WpInvalidate();
+  Hook_WnUnarcOld(s, e, a);
+  WpInvalidate();
+}
 void __fastcall WnDtor_h(void*, void*);
 auto Hook_WnDtor = HOOK(ENG(0x007ACDB0, 0x007031A0), &WnDtor_h);
-void __fastcall WnDtor_h(void* s, void* e) { WpInvalidate(); Hook_WnDtor(s, e); }
+void __fastcall WnDtor_h(void* s, void* e) {
+  WpInvalidate();
+  Hook_WnDtor(s, e);
+}
 
 // =====================================================================================================
 // FastFileRead - read-ahead for zFILE_VDFS (every file opened for reading, archived or physical)
@@ -200,9 +270,9 @@ void __fastcall WnDtor_h(void* s, void* e) { WpInvalidate(); Hook_WnDtor(s, e); 
 // =====================================================================================================
 struct RBuf {
   bool active = false, lastFillShort = false;
-  int seqSmall = 0;            // consecutive small sequential reads seen while not buffering
-  long fillSize = 0;           // grows 4 KB -> 64 KB while the data keeps being consumed sequentially
-  long base = 0;               // logical file position of data[0]
+  int seqSmall = 0;   // consecutive small sequential reads seen while not buffering
+  long fillSize = 0;  // grows 4 KB -> 64 KB while the data keeps being consumed sequentially
+  long base = 0;      // logical file position of data[0]
   long len = 0, off = 0;
   std::vector<char> data;
 };
@@ -218,9 +288,15 @@ static RBuf* RB(void* f, bool create) {
   RBuf* b = nullptr;
   auto it = g_rb.find(f);
   if (it != g_rb.end()) b = it->second;
-  else if (create) { b = new RBuf(); g_rb[f] = b; }
+  else if (create) {
+    b = new RBuf();
+    g_rb[f] = b;
+  }
   ReleaseSRWLockExclusive(&g_rbLock);
-  if (b) { t_rbFile = f; t_rbBuf = b; }
+  if (b) {
+    t_rbFile = f;
+    t_rbBuf = b;
+  }
   return b;
 }
 
@@ -231,7 +307,13 @@ auto Hook_VSeek = HOOK(ENG(0x00449490, 0x00445400), &VSeek_h);
 long __fastcall VPos_h(void*, void*);
 auto Hook_VPos = HOOK(ENG(0x00449A50, 0x00445720), &VPos_h);
 
-static void RDrop(RBuf* b) { b->active = false; b->len = b->off = 0; b->lastFillShort = false; b->seqSmall = 0; b->fillSize = kRFirst; }
+static void RDrop(RBuf* b) {
+  b->active = false;
+  b->len = b->off = 0;
+  b->lastFillShort = false;
+  b->seqSmall = 0;
+  b->fillSize = kRFirst;
+}
 static void RSync(void* f) {
   RBuf* b = RB(f, false);
   if (!b || !b->active) return;
@@ -246,7 +328,7 @@ static void RRelease(void* f) {
 }
 
 long __fastcall VRead_h(void* f, void* edx, void* dst, long n) {
-  bool vdfMode = *(volatile bool*)ENG(0x008C34C4, 0x0085F2CC) && AT(long, f, 0x29FC) >= 0;   // s_vdfsInitialized && handle
+  bool vdfMode = *(volatile bool*)ENG(0x008C34C4, 0x0085F2CC) && AT(long, f, 0x29FC) >= 0;  // s_vdfsInitialized && handle
   if (!vdfMode || n <= 0 || n > kRSmall || !g_optOn[OPT_FileRead]) {
     RSync(f);
     return Hook_VRead(f, edx, dst, n);
@@ -257,29 +339,38 @@ long __fastcall VRead_h(void* f, void* edx, void* dst, long n) {
     // elsewhere" (script symbols at startup) would otherwise read whole blocks for nothing.
     if (++b->seqSmall < kRStartAfter) return Hook_VRead(f, edx, dst, n);
     b->base = Hook_VPos(f, nullptr);
-    b->len = b->off = 0; b->lastFillShort = false; b->active = true; b->fillSize = kRFirst;
+    b->len = b->off = 0;
+    b->lastFillShort = false;
+    b->active = true;
+    b->fillSize = kRFirst;
     if (b->data.size() != (size_t)kRBuf + 16) b->data.resize(kRBuf + 16);
   }
   long done = 0;
   while (done < n) {
     if (b->off >= b->len) {
-      if (b->lastFillShort) break;                      // real end of file reached
-      if (b->len) b->fillSize = b->fillSize * 2 > kRBuf ? kRBuf : b->fillSize * 2;   // previous block fully used
-      b->base += b->len; b->off = 0;
-      if (b->base != Hook_VPos(f, nullptr)) {   // moved behind our back: must never happen, so make it visible
+      if (b->lastFillShort) break;                                                  // real end of file reached
+      if (b->len) b->fillSize = b->fillSize * 2 > kRBuf ? kRBuf : b->fillSize * 2;  // previous block fully used
+      b->base += b->len;
+      b->off = 0;
+      if (b->base != Hook_VPos(f, nullptr)) {  // moved behind our back: must never happen, so make it visible
         if (!S.readPosBad++) Diag::Log("!!! FastFileRead: the file position was changed from outside the hooked functions, restoring it");
         Hook_VSeek(f, nullptr, b->base);
       }
       long r = Hook_VRead(f, edx, b->data.data(), b->fillSize);
       S.readFills++;
-      if (r < 0) { RDrop(b); return done ? done : r; }
-      b->len = r; b->lastFillShort = r < b->fillSize;
+      if (r < 0) {
+        RDrop(b);
+        return done ? done : r;
+      }
+      b->len = r;
+      b->lastFillShort = r < b->fillSize;
       if (r == 0) break;
     }
     long take = b->len - b->off;
     if (take > n - done) take = n - done;
     memcpy((char*)dst + done, b->data.data() + b->off, take);
-    b->off += take; done += take;
+    b->off += take;
+    done += take;
   }
   AT(long, f, 0x2A00) = done;
   AT(bool, f, 0x2A04) = done < n;
@@ -293,7 +384,8 @@ int __fastcall VSeek_h(void* f, void* edx, long pos) {
     // The archiver jumps back and forth between chunk headers and data all the time: stay inside the buffer.
     // Same visible result as a successful original Seek: vdfResult = 0, EOF cleared, return 0.
     b->off = pos - b->base;
-    AT(long, f, 0x2A00) = 0; AT(bool, f, 0x2A04) = false;
+    AT(long, f, 0x2A00) = 0;
+    AT(bool, f, 0x2A04) = false;
     S.seekFast++;
     return 0;
   }
@@ -316,23 +408,40 @@ bool ReadAhead(void* file, const char** bytes, unsigned* count) {
 void ReadAhead_Skip(void* file, unsigned count) {
   RB(file, false)->off += count;
   // as after a normal read
-  AT(long, file, 0x2A00) = 4; AT(bool, file, 0x2A04) = false;
+  AT(long, file, 0x2A00) = 4;
+  AT(bool, file, 0x2A04) = false;
 }
 int __fastcall VReadStr_h(void*, void*, void*);
 auto Hook_VReadStr = HOOK(ENG(0x0044AA80, 0x00446750), &VReadStr_h);
-int __fastcall VReadStr_h(void* f, void* e, void* s) { RSync(f); return Hook_VReadStr(f, e, s); }
+int __fastcall VReadStr_h(void* f, void* e, void* s) {
+  RSync(f);
+  return Hook_VReadStr(f, e, s);
+}
 int __fastcall VReadChars_h(void*, void*, char*);
 auto Hook_VReadChars = HOOK(ENG(0x0044A8D0, 0x004465A0), &VReadChars_h);
-int __fastcall VReadChars_h(void* f, void* e, char* s) { RSync(f); return Hook_VReadChars(f, e, s); }
+int __fastcall VReadChars_h(void* f, void* e, char* s) {
+  RSync(f);
+  return Hook_VReadChars(f, e, s);
+}
 int __fastcall VReset_h(void*, void*);
 auto Hook_VReset = HOOK(ENG(0x00449400, 0x00445370), &VReset_h);
-int __fastcall VReset_h(void* f, void* e) { if (RBuf* b = RB(f, false)) RDrop(b); return Hook_VReset(f, e); }
+int __fastcall VReset_h(void* f, void* e) {
+  if (RBuf* b = RB(f, false)) RDrop(b);
+  return Hook_VReset(f, e);
+}
 int __fastcall VOpen1_h(void*, void*, const zSTRING&, bool);
 auto Hook_VOpen1 = HOOK(ENG(0x00448D30, 0x00444CA0), &VOpen1_h);
-int __fastcall VOpen1_h(void* f, void* e, const zSTRING& p, bool w) { RRelease(f); return Hook_VOpen1(f, e, p, w); }
+int __fastcall VOpen1_h(void* f, void* e, const zSTRING& p, bool w) {
+  RRelease(f);
+  return Hook_VOpen1(f, e, p, w);
+}
 int __fastcall VOpen2_h(void*, void*, bool);
 auto Hook_VOpen2 = HOOK(ENG(0x00449120, 0x00445090), &VOpen2_h);
-int __fastcall VOpen2_h(void* f, void* e, bool w) { LoadCopy_JoinFor(f); RRelease(f); return Hook_VOpen2(f, e, w); }
+int __fastcall VOpen2_h(void* f, void* e, bool w) {
+  LoadCopy_JoinFor(f);
+  RRelease(f);
+  return Hook_VOpen2(f, e, w);
+}
 
 // zCArchiverGeneric::RestoreStringEOL (0x00525300, __fastcall: ecx = archiver, edx = zSTRING&)
 // In ASCII file mode (binaryMode == 0, no cbuffer) it reads the line one byte per virtual Read call.
@@ -344,7 +453,7 @@ void __fastcall RestoreStringEOL_h(void*, zSTRING*);
 auto Hook_RestoreStringEOL = HOOK(ENG(0x00525300, 0x00514750), &RestoreStringEOL_h);
 
 static void FastLine(void* file, std::string& acc) {
-  typedef long(__thiscall* ReadFn)(void*, void*, long);
+  typedef long(__thiscall * ReadFn)(void*, void*, long);
   ReadFn vread = (ReadFn)(*(void***)file)[0xCC / 4];
   static char piece[5001];
   int n = 0;
@@ -352,18 +461,26 @@ static void FastLine(void* file, std::string& acc) {
     RBuf* b = RB(file, false);
     if (b && b->active && b->off < b->len) {
       *c = b->data[b->off++];
-      AT(long, file, 0x2A00) = 1; AT(bool, file, 0x2A04) = false;
+      AT(long, file, 0x2A00) = 1;
+      AT(bool, file, 0x2A04) = false;
       S.readServed++;
       return true;
     }
     return vread(file, c, 1) == 1;
   };
-  auto flush = [&]() { piece[n] = 0; acc.append(piece, strlen(piece)); n = 0; };
+  auto flush = [&]() {
+    piece[n] = 0;
+    acc.append(piece, strlen(piece));
+    n = 0;
+  };
   char c;
   if (getc(&c) && c != 0x0A) {
     for (;;) {
       if (c == 0x0D) break;
-      if (c != 0x09) { piece[n++] = c; if (n == 5000) flush(); }
+      if (c != 0x09) {
+        piece[n++] = c;
+        if (n == 5000) flush();
+      }
       if (!getc(&c) || c == 0x0A) break;
     }
   }
@@ -375,15 +492,17 @@ static void VerifiedLine(void* arc, void* file, zSTRING* str) {
   long p0 = VPos_h(file, nullptr);
   std::string acc;
   FastLine(file, acc);
-  long p1 = VPos_h(file, nullptr); bool eof1 = AT(bool, file, 0x2A04);
-  RBuf* b = RB(file, false);
+  long p1 = VPos_h(file, nullptr);
+  bool eof1 = AT(bool, file, 0x2A04);
   VSeek_h(file, nullptr, p0);
   Hook_RestoreStringEOL(arc, str);
-  long p2 = VPos_h(file, nullptr); bool eof2 = AT(bool, file, 0x2A04);
+  long p2 = VPos_h(file, nullptr);
+  bool eof2 = AT(bool, file, 0x2A04);
   S.lineChecked++;
   if (ZLen(str) != acc.size() || memcmp(ZPtr(str), acc.data(), acc.size()) != 0 || p1 != p2 || eof1 != eof2) {
     if (S.lineBad++ < 20)
-      Diag::Log("!!! FastLineRead mismatch at %ld: '%.200s' vs original '%.200s', end %ld vs %ld, eof %d vs %d", p0, acc.c_str(), ZPtr(str), p1, p2, eof1, eof2);
+      Diag::Log("!!! FastLineRead mismatch at %ld: '%.200s' vs original '%.200s', end %ld vs %ld, eof %d vs %d", p0, acc.c_str(), ZPtr(str), p1, p2, eof1,
+                eof2);
   }
 }
 
@@ -393,10 +512,13 @@ void __fastcall RestoreStringEOL_h(void* arc, zSTRING* str) {
     Hook_RestoreStringEOL(arc, str);
     return;
   }
-  if (g_optMode[OPT_LineRead] == 3) { VerifiedLine(arc, file, str); return; }
+  if (g_optMode[OPT_LineRead] == 3) {
+    VerifiedLine(arc, file, str);
+    return;
+  }
   // a whole line in the buffer without anything special in it: no copy in between
   if (RBuf* b = RB(file, false); b && b->active && b->off < b->len) {
-    const char* p = b->data.data() + b->off, * end = b->data.data() + b->len;
+    const char *p = b->data.data() + b->off, *end = b->data.data() + b->len;
     while (p < end && *p == 0x09) p++;
     // the vector is always larger than the text in it: there is a stop byte behind the last block
     b->data[b->len] = 0;
@@ -405,13 +527,14 @@ void __fastcall RestoreStringEOL_h(void* arc, zSTRING* str) {
       SetText(str, p, (unsigned)(stop - p));
       const long used = (long)(stop + 1 - b->data.data()) - b->off;
       b->off += used;
-      AT(long, file, 0x2A00) = 1; AT(bool, file, 0x2A04) = false;
+      AT(long, file, 0x2A00) = 1;
+      AT(bool, file, 0x2A04) = false;
       S.readServed += used;
       S.lineFast++;
       return;
     }
   }
-  static std::string acc;                 // main thread only: keeps its capacity between lines
+  static std::string acc;  // main thread only: keeps its capacity between lines
   acc.clear();
   FastLine(file, acc);
   SetText(str, acc.data(), (unsigned)strlen(acc.c_str()));
@@ -423,7 +546,12 @@ void __fastcall RestoreStringEOL_h(void* arc, zSTRING* str) {
 // world written into "current" on a level change)
 // Positions: Pos() = position at buffer start + buffered bytes. Every other operation flushes first.
 // =====================================================================================================
-struct WBuf { bool active = false; long base = 0; std::vector<char> data; size_t len = 0; };
+struct WBuf {
+  bool active = false;
+  long base = 0;
+  std::vector<char> data;
+  size_t len = 0;
+};
 static std::unordered_map<void*, WBuf> g_wb;
 static const size_t kWBuf = 64 * 1024, kWSmall = 4096;
 
@@ -432,25 +560,31 @@ auto Hook_FWrite = HOOK(ENG(0x00444430, 0x00440510), &FWrite_h);
 long __fastcall FPos_h(void*, void*);
 auto Hook_FPos = HOOK(ENG(0x004442A0, 0x00440380), &FPos_h);
 
-static long g_wbCount = 0;   // number of files with buffered data (main thread only)
+static long g_wbCount = 0;  // number of files with buffered data (main thread only)
 static bool WFlush(void* f) {
   if (!g_wbCount || !IsMainThread()) return true;
   auto it = g_wb.find(f);
   if (it == g_wb.end() || !it->second.active) return true;
   WBuf& b = it->second;
-  b.active = false; g_wbCount--;
+  b.active = false;
+  g_wbCount--;
   bool ok = true;
   if (b.len) {
     long w = Hook_FWrite(f, nullptr, b.data.data(), (long)b.len);
-    ok = w == (long)b.len; S.writeFlushes++;
-    if (!ok) { S.writeBad++; Diag::Log("!!! FastFileWrite: only %ld of %u bytes written (disk full?)", w, (unsigned)b.len); }
+    ok = w == (long)b.len;
+    S.writeFlushes++;
+    if (!ok) {
+      S.writeBad++;
+      Diag::Log("!!! FastFileWrite: only %ld of %u bytes written (disk full?)", w, (unsigned)b.len);
+    }
   }
   b.len = 0;
   return ok;
 }
 static void WFlushAll() {
   if (g_wb.empty() || !IsMainThread()) return;
-  std::vector<void*> fs; for (auto& kv : g_wb) fs.push_back(kv.first);
+  std::vector<void*> fs;
+  for (auto& kv : g_wb) fs.push_back(kv.first);
   for (void* f : fs) WFlush(f);
   g_wb.clear();
 }
@@ -461,9 +595,20 @@ long __fastcall FWrite_h(void* f, void* edx, const void* src, long n) {
     return Hook_FWrite(f, edx, src, n);
   }
   WBuf& b = g_wb[f];
-  if (!b.active) { b.base = Hook_FPos(f, nullptr); b.len = 0; b.active = true; g_wbCount++; if (b.data.size() != kWBuf) b.data.resize(kWBuf); }
+  if (!b.active) {
+    b.base = Hook_FPos(f, nullptr);
+    b.len = 0;
+    b.active = true;
+    g_wbCount++;
+    if (b.data.size() != kWBuf) b.data.resize(kWBuf);
+  }
   if (b.len + n > kWBuf && !WFlush(f)) return Hook_FWrite(f, edx, src, n);
-  if (!b.active) { b.base = Hook_FPos(f, nullptr); b.len = 0; b.active = true; g_wbCount++; }
+  if (!b.active) {
+    b.base = Hook_FPos(f, nullptr);
+    b.len = 0;
+    b.active = true;
+    g_wbCount++;
+  }
   memcpy(b.data.data() + b.len, src, n);
   b.len += n;
   S.writeBuffered++;
@@ -477,15 +622,27 @@ long __fastcall FPos_h(void* f, void* edx) {
 }
 
 // every other zFILE_FILE / zFILE_VDFS operation flushes pending writes first
-#define FLUSH_HOOK0(addr, NAME, R) \
-  R __fastcall NAME##_h(void*, void*); auto Hook_##NAME = HOOK(addr, &NAME##_h); \
-  R __fastcall NAME##_h(void* f, void* e) { WFlush(f); return Hook_##NAME(f, e); }
-#define FLUSH_HOOK1(addr, NAME, R, T) \
-  R __fastcall NAME##_h(void*, void*, T); auto Hook_##NAME = HOOK(addr, &NAME##_h); \
-  R __fastcall NAME##_h(void* f, void* e, T a) { WFlush(f); return Hook_##NAME(f, e, a); }
-#define FLUSH_HOOK2(addr, NAME, R, T1, T2) \
-  R __fastcall NAME##_h(void*, void*, T1, T2); auto Hook_##NAME = HOOK(addr, &NAME##_h); \
-  R __fastcall NAME##_h(void* f, void* e, T1 a, T2 b) { WFlush(f); return Hook_##NAME(f, e, a, b); }
+#define FLUSH_HOOK0(addr, NAME, R)          \
+  R __fastcall NAME##_h(void*, void*);      \
+  auto Hook_##NAME = HOOK(addr, &NAME##_h); \
+  R __fastcall NAME##_h(void* f, void* e) { \
+    WFlush(f);                              \
+    return Hook_##NAME(f, e);               \
+  }
+#define FLUSH_HOOK1(addr, NAME, R, T)            \
+  R __fastcall NAME##_h(void*, void*, T);        \
+  auto Hook_##NAME = HOOK(addr, &NAME##_h);      \
+  R __fastcall NAME##_h(void* f, void* e, T a) { \
+    WFlush(f);                                   \
+    return Hook_##NAME(f, e, a);                 \
+  }
+#define FLUSH_HOOK2(addr, NAME, R, T1, T2)              \
+  R __fastcall NAME##_h(void*, void*, T1, T2);          \
+  auto Hook_##NAME = HOOK(addr, &NAME##_h);             \
+  R __fastcall NAME##_h(void* f, void* e, T1 a, T2 b) { \
+    WFlush(f);                                          \
+    return Hook_##NAME(f, e, a, b);                     \
+  }
 
 FLUSH_HOOK0(ENG(0x00443FC0, 0x004400B0), FFlushBuffer, long)
 FLUSH_HOOK0(ENG(0x00444010, 0x00440100), FClose, int)
@@ -503,10 +660,18 @@ FLUSH_HOOK2(ENG(0x004448A0, 0x00440980), FReadRaw, long, void*, long)
 FLUSH_HOOK1(ENG(0x00443730, 0x0043F820), FGetStats, int, void*)
 int __fastcall VClose_h(void*, void*);
 auto Hook_VClose = HOOK(ENG(0x004493A0, 0x00445310), &VClose_h);
-int __fastcall VClose_h(void* f, void* e) { WFlush(f); if (IsMainThread()) g_wb.erase(f); RRelease(f); return Hook_VClose(f, e); }
+int __fastcall VClose_h(void* f, void* e) {
+  WFlush(f);
+  if (IsMainThread()) g_wb.erase(f);
+  RRelease(f);
+  return Hook_VClose(f, e);
+}
 long __fastcall VSize_h(void*, void*);
 auto Hook_VSize = HOOK(ENG(0x00449410, 0x00445380), &VSize_h);
-long __fastcall VSize_h(void* f, void* e) { WFlush(f); return Hook_VSize(f, e); }
+long __fastcall VSize_h(void* f, void* e) {
+  WFlush(f);
+  return Hook_VSize(f, e);
+}
 
 // =====================================================================================================
 // FastStringMap - GETStringMap<unsigned long> used by zCArchiverBinSafe (every Archolos world except the
@@ -514,24 +679,37 @@ long __fastcall VSize_h(void* f, void* e) { WFlush(f); return Hook_VSize(f, e); 
 // its layout must not change. We keep a shadow index key -> node next to it. Nodes: +0 next, +8 value,
 // +0C GECString* (first dword = char*), +10 data. Lookups compare with _mbscmp (== strcmp, SBCS).
 // =====================================================================================================
-struct Shadow { void* buckets = nullptr; unsigned count = 0; std::unordered_map<std::string, void*> idx; };
+struct Shadow {
+  void* buckets = nullptr;
+  unsigned count = 0;
+  std::unordered_map<std::string, void*> idx;
+};
 static std::unordered_map<void*, Shadow> g_sm;
 
-static inline const char* NodeKey(void* node) { void* gs = AT(void*, node, 0x0C); return gs ? *(const char**)gs : nullptr; }
-static inline unsigned HashBucket(const char* k, unsigned size) { unsigned h = 0; for (; *k; k++) h = h * 33 + (int)(signed char)*k; return size ? h % size : 0; }
+static inline const char* NodeKey(void* node) {
+  void* gs = AT(void*, node, 0x0C);
+  return gs ? *(const char**)gs : nullptr;
+}
+static inline unsigned HashBucket(const char* k, unsigned size) {
+  unsigned h = 0;
+  for (; *k; k++) h = h * 33 + (int)(signed char)*k;
+  return size ? h % size : 0;
+}
 
 static Shadow* ShadowFor(void* map) {
   void** buckets = AT(void**, map, 4);
   unsigned size = AT(unsigned, map, 8), count = AT(unsigned, map, 0x0C);
   Shadow& sh = g_sm[map];
   if (sh.buckets == buckets && sh.count == count) return &sh;
-  sh.idx.clear(); sh.buckets = buckets; sh.count = count;
+  sh.idx.clear();
+  sh.buckets = buckets;
+  sh.count = count;
   S.mapRebuild++;
   if (buckets)
     for (unsigned b = 0; b < size; b++)
       for (void* n = buckets[b]; n; n = *(void**)n) {
         const char* k = NodeKey(n);
-        if (k && HashBucket(k, size) == b) sh.idx.emplace(k, n);   // first in chain wins, like the original walk
+        if (k && HashBucket(k, size) == b) sh.idx.emplace(k, n);  // first in chain wins, like the original walk
       }
   return &sh;
 }
@@ -541,9 +719,12 @@ static void ShadowAdd(void* map, void* node, unsigned bucket) {
   Shadow& sh = it->second;
   unsigned size = AT(unsigned, map, 8);
   const char* k = NodeKey(node);
-  if (!k || sh.buckets != AT(void*, map, 4) || sh.count + 1 != AT(unsigned, map, 0x0C)) { g_sm.erase(it); return; }
+  if (!k || sh.buckets != AT(void*, map, 4) || sh.count + 1 != AT(unsigned, map, 0x0C)) {
+    g_sm.erase(it);
+    return;
+  }
   sh.count++;
-  if (HashBucket(k, size) == bucket) sh.idx[k] = node;                // new node is the chain head
+  if (HashBucket(k, size) == bucket) sh.idx[k] = node;  // new node is the chain head
 }
 
 void* __fastcall SmGetElement_h(void*, void*, const char*, unsigned*, unsigned);
@@ -558,8 +739,13 @@ void* __fastcall SmGetElement_h(void* map, void* edx, const char* key, unsigned*
   auto it = sh->idx.find(key);
   void* node = it == sh->idx.end() ? nullptr : it->second;
   if (g_optMode[OPT_StringMap] == 3) {
-    unsigned b = 0; void* real = Hook_SmGetElement(map, edx, key, &b, value);
-    if (real != node || b != *bucket) { if (S.mapBad++ < 20) Diag::Log("!!! FastStringMap mismatch: '%.100s' node %p bucket %u, original %p bucket %u", key, node, *bucket, real, b); *bucket = b; return real; }
+    unsigned b = 0;
+    void* real = Hook_SmGetElement(map, edx, key, &b, value);
+    if (real != node || b != *bucket) {
+      if (S.mapBad++ < 20) Diag::Log("!!! FastStringMap mismatch: '%.100s' node %p bucket %u, original %p bucket %u", key, node, *bucket, real, b);
+      *bucket = b;
+      return real;
+    }
   }
   return node;
 }
@@ -573,9 +759,14 @@ unsigned __fastcall SmLookup_h(void* map, void* edx, const char* key, unsigned**
   S.mapFast++;
   auto it = sh->idx.find(key);
   if (g_optMode[OPT_StringMap] == 3) {
-    unsigned* d = nullptr; unsigned real = Hook_SmLookup(map, edx, key, &d, value);
+    unsigned* d = nullptr;
+    unsigned real = Hook_SmLookup(map, edx, key, &d, value);
     bool same = it == sh->idx.end() ? real == 0xFFFFFFFFu : real == AT(unsigned, it->second, 8) && d == AT(unsigned*, it->second, 0x10);
-    if (!same) { if (S.mapBad++ < 20) Diag::Log("!!! FastStringMap lookup mismatch: '%.100s'", key); if (d) *data = d; return real; }
+    if (!same) {
+      if (S.mapBad++ < 20) Diag::Log("!!! FastStringMap lookup mismatch: '%.100s'", key);
+      if (d) *data = d;
+      return real;
+    }
   }
   if (it == sh->idx.end()) return 0xFFFFFFFFu;
   *data = AT(unsigned*, it->second, 0x10);
@@ -587,7 +778,7 @@ auto Hook_SmSetAt = HOOK(ENG(0x00521400, 0x00510FE0), &SmSetAt_h);
 unsigned __fastcall SmSetAt_h(void* map, void* edx, const char* key, unsigned* data) {
   unsigned before = AT(unsigned, map, 0x0C);
   unsigned r = Hook_SmSetAt(map, edx, key, data);
-  if (!IsMainThread()) return r;   // the shadow notices the changed count and rebuilds
+  if (!IsMainThread()) return r;  // the shadow notices the changed count and rebuilds
   if (AT(unsigned, map, 0x0C) == before + 1 && key) {
     unsigned b = HashBucket(key, AT(unsigned, map, 8));
     void** buckets = AT(void**, map, 4);
@@ -603,14 +794,18 @@ unsigned __fastcall SmSetAtForce_h(void* map, void* edx, const char* key, unsign
   unsigned r = Hook_SmSetAtForce(map, edx, key, data, bucket, value);
   if (!IsMainThread()) return r;
   void** buckets = AT(void**, map, 4);
-  if (AT(unsigned, map, 0x0C) == before + 1 && buckets && bucket < AT(unsigned, map, 8))
-    ShadowAdd(map, buckets[bucket], bucket);
+  if (AT(unsigned, map, 0x0C) == before + 1 && buckets && bucket < AT(unsigned, map, 8)) ShadowAdd(map, buckets[bucket], bucket);
   return r;
 }
 
 void __fastcall SmRemoveAll_h(void*, void*, bool);
 auto Hook_SmRemoveAll = HOOK(ENG(0x00521700, 0x00511360), &SmRemoveAll_h);
-void __fastcall SmRemoveAll_h(void* map, void* edx, bool b) { bool m = IsMainThread(); if (m) g_sm.erase(map); Hook_SmRemoveAll(map, edx, b); if (m) g_sm.erase(map); }
+void __fastcall SmRemoveAll_h(void* map, void* edx, bool b) {
+  bool m = IsMainThread();
+  if (m) g_sm.erase(map);
+  Hook_SmRemoveAll(map, edx, b);
+  if (m) g_sm.erase(map);
+}
 
 // zCArchiverBinSafe::Close frees its string map: drop the shadow so a new map at the same address
 // can never be confused with it.
@@ -634,7 +829,7 @@ void __fastcall BsClose_h(void* arc, void* edx) {
 // exactly the order the original builds (nr ascending, ties in creation order).
 // =====================================================================================================
 static const DWORD kCompareInfos = ENG(0x007026F0, 0x006647E0);
-static DWORD* const kCtorCompareImm = (DWORD*)ENG(0x00702435, 0x0066455C);   // "mov [ebp+4], offset CompareInfos" in the constructor
+static DWORD* const kCtorCompareImm = (DWORD*)ENG(0x00702435, 0x0066455C);  // "mov [ebp+4], offset CompareInfos" in the constructor
 
 static int __cdecl CompareAlwaysLess(void*, void*) { return -1; }
 
@@ -654,20 +849,26 @@ static void InfoResort(void* man) {
   std::reverse(nodes.begin(), nodes.end());
   std::stable_sort(nodes.begin(), nodes.end(), [](char* a, char* b) { return AT(int, AT(char*, a, 4), 0x20) < AT(int, AT(char*, b, 4), 0x20); });
   char** link = &AT(char*, man, 0x0C);
-  for (char* n : nodes) { *link = n; link = &AT(char*, n, 8); }
+  for (char* n : nodes) {
+    *link = n;
+    link = &AT(char*, n, 8);
+  }
   *link = nullptr;
 }
 
 // Order fingerprint over (nr, script instance): the self-test compares it between option off and on.
 static void InfoFingerprint(void* man) {
-  unsigned h = 2166136261u; long cnt = 0;
+  unsigned h = 2166136261u;
+  long cnt = 0;
   for (char* n = AT(char*, man, 0x0C); n; n = AT(char*, n, 8)) {
     char* info = AT(char*, n, 4);
     if (!info) continue;
-    h = (h ^ AT(unsigned, info, 0x20)) * 16777619u; h = (h ^ AT(unsigned, info, 0x50)) * 16777619u;
+    h = (h ^ AT(unsigned, info, 0x20)) * 16777619u;
+    h = (h ^ AT(unsigned, info, 0x50)) * 16777619u;
     cnt++;
   }
-  S.infoCount = cnt; S.infoHash = h;
+  S.infoCount = cnt;
+  S.infoHash = h;
 }
 
 void* __fastcall InfoCtor_h(void*, void*, void*);
@@ -691,7 +892,7 @@ void __fastcall InfoUnarchive_h(void*, void*, void*);
 auto Hook_InfoUnarchive = HOOK(ENG(0x00703240, 0x00665330), &InfoUnarchive_h);
 void __fastcall InfoUnarchive_h(void* man, void* edx, void* arc) {
   // only a savegame archive replaces the list; for any other archive the original returns without touching it
-  typedef int(__thiscall* InSaveGameFn)(void*);
+  typedef int(__thiscall * InSaveGameFn)(void*);
   bool rebuilds = ((InSaveGameFn)(*(void***)arc)[0x100 / 4])(arc) != 0;
   DWORD cmp = AT(DWORD, man, 4);
   if (!rebuilds || !g_optOn[OPT_InfoSort] || !IsMainThread() || cmp != kCompareInfos) {
@@ -715,10 +916,10 @@ void __fastcall InfoUnarchive_h(void* man, void* edx, void* arc) {
 // still does everything else, it just sees a list that is already finished.
 // =====================================================================================================
 static void** const kRayAnchor = (void**)ENG(0x00982E78, 0x008C5E40);
-static std::unordered_map<void*, void**> g_rcSlot;      // ray cache -> the pointer that points to it
-static volatile bool g_rcStale = true;                  // a cache was destroyed without us
+static std::unordered_map<void*, void**> g_rcSlot;  // ray cache -> the pointer that points to it
+static volatile bool g_rcStale = true;              // a cache was destroyed without us
 
-static void RcIndex() {                                 // new caches are in front: stop at the first one that is still right
+static void RcIndex() {  // new caches are in front: stop at the first one that is still right
   for (void** p = kRayAnchor; *p; p = &AT(void*, *p, 4)) {
     void**& slot = g_rcSlot[*p];
     if (slot == p) break;
@@ -729,20 +930,39 @@ static void RcIndex() {                                 // new caches are in fro
 void __fastcall RayCacheDtor_h(void*, void*);
 auto Hook_RayCacheDtor = HOOK(ENG(0x005D3170, 0x005ADF70), &RayCacheDtor_h);
 void __fastcall RayCacheDtor_h(void* self, void* edx) {
-  if (!g_optOn[OPT_RayCache] || !InSession() || !IsMainThread()) { g_rcStale = true; Hook_RayCacheDtor(self, edx); return; }
-  if (g_rcStale) { g_rcSlot.clear(); g_rcStale = false; }
+  if (!g_optOn[OPT_RayCache] || !InSession() || !IsMainThread()) {
+    g_rcStale = true;
+    Hook_RayCacheDtor(self, edx);
+    return;
+  }
+  if (g_rcStale) {
+    g_rcSlot.clear();
+    g_rcStale = false;
+  }
   auto it = g_rcSlot.find(self);
-  if (it == g_rcSlot.end() || *it->second != self) { RcIndex(); it = g_rcSlot.find(self); }
-  if (it == g_rcSlot.end() || *it->second != self) { g_rcStale = true; Hook_RayCacheDtor(self, edx); return; }
-  void** slot = it->second; void* next = AT(void*, self, 4);
+  if (it == g_rcSlot.end() || *it->second != self) {
+    RcIndex();
+    it = g_rcSlot.find(self);
+  }
+  if (it == g_rcSlot.end() || *it->second != self) {
+    g_rcStale = true;
+    Hook_RayCacheDtor(self, edx);
+    return;
+  }
+  void** slot = it->second;
+  void* next = AT(void*, self, 4);
   *slot = next;
   g_rcSlot.erase(it);
   if (next) g_rcSlot[next] = slot;
   static void* placeholder[2] = {};
   void* head = *kRayAnchor;
-  if (head) { *kRayAnchor = placeholder; Hook_RayCacheDtor(self, edx); *kRayAnchor = head; }
-  else {                                                // it was the last one: the original also frees shared data then
-    AT(void*, self, 4) = nullptr; *kRayAnchor = self;
+  if (head) {
+    *kRayAnchor = placeholder;
+    Hook_RayCacheDtor(self, edx);
+    *kRayAnchor = head;
+  } else {  // it was the last one: the original also frees shared data then
+    AT(void*, self, 4) = nullptr;
+    *kRayAnchor = self;
     Hook_RayCacheDtor(self, edx);
   }
   S.rayFast++;
@@ -769,25 +989,34 @@ void __fastcall DisposeTree_h(void* tree, void* edx) {
 int __fastcall TreeTrace_h(void*, void*, const float*, const float*, int, float*, void**, void*);
 auto Hook_TreeTrace = HOOK(ENG(0x00532550, 0x0051F850), &TreeTrace_h);
 int __fastcall TreeTrace_h(void* tree, void* edx, const float* from, const float* to, int flags, float* at, void** poly, void* vobs) {
-  if (!InSession() || !g_optOn[OPT_GroundTrace] || !(flags & kTrVobIgnore) || (flags & kTrIgnoreTransp) || *(void**)ENG(0x008D7EBC, 0x008730A0) || !IsMainThread() || !TreeHasPolygons(tree) || !WorldCache_Use(tree))
+  if (!InSession() || !g_optOn[OPT_GroundTrace] || !(flags & kTrVobIgnore) || (flags & kTrIgnoreTransp) || *(void**)ENG(0x008D7EBC, 0x008730A0) ||
+      !IsMainThread() || !TreeHasPolygons(tree) || !WorldCache_Use(tree))
     return Hook_TreeTrace(tree, edx, from, to, flags, at, poly, vobs);
-  TraceSlot k; memcpy(k.p, from, 12); memcpy(k.p + 3, to, 12); k.flags = flags;
+  TraceSlot k;
+  memcpy(k.p, from, 12);
+  memcpy(k.p + 3, to, 12);
+  k.flags = flags;
   bool known;
   TraceSlot* s = Trace_Find(k, &known);
   if (known && g_optMode[OPT_GroundTrace] != 3) {
     if (vobs) AT(int, vobs, 8) = 0;
-    memcpy(at, s->at, 12); *poly = s->poly;
+    memcpy(at, s->at, 12);
+    *poly = s->poly;
     S.traceHit++;
     return s->state == T_HIT;
   }
   const int hit = Hook_TreeTrace(tree, edx, from, to, flags, at, poly, vobs);
   // never seen: any other answer than yes or no
   if (hit != 0 && hit != 1) return hit;
-  k.state = hit ? T_HIT : T_MISS; k.poly = *poly; memcpy(k.at, at, 12);
-  if (known) {                                          // verify: the real result is used and compared
+  k.state = hit ? T_HIT : T_MISS;
+  k.poly = *poly;
+  memcpy(k.at, at, 12);
+  if (known) {  // verify: the real result is used and compared
     S.traceHit++;
     if (memcmp(s, &k, sizeof(k)) != 0) {
-      if (S.traceBad++ < 20) Diag::Log("!!! FastGroundTraces mismatch: flags %X from %.3f %.3f %.3f: hit %d poly %p, remembered hit %d poly %p", flags, from[0], from[1], from[2], hit, k.poly, s->state == T_HIT, s->poly);
+      if (S.traceBad++ < 20)
+        Diag::Log("!!! FastGroundTraces mismatch: flags %X from %.3f %.3f %.3f: hit %d poly %p, remembered hit %d poly %p", flags, from[0], from[1], from[2],
+                  hit, k.poly, s->state == T_HIT, s->poly);
       *s = k;
     }
     return hit;
@@ -806,7 +1035,7 @@ int __fastcall TreeTrace_h(void* tree, void* edx, const float* from, const float
 // 3 references is in no list.
 // =====================================================================================================
 static int g_invDepth = 0;
-static void* const kItemClass = (void*)ENG(0x00AB1168, 0x008DAA80);      // oCItem::classDef
+static void* const kItemClass = (void*)ENG(0x00AB1168, 0x008DAA80);  // oCItem::classDef
 
 void __fastcall InvUnarchive_h(void*, void*, void*);
 auto Hook_InvUnarchive = HOOK(ENG(0x0070D550, 0x0066DB10), &InvUnarchive_h);
@@ -818,8 +1047,9 @@ void __fastcall InvUnarchive_h(void* inv, void* edx, void* arc) {
 }
 
 static bool InWorldLists(void* world, void* vob) {
-  for (unsigned off : { ENG(0x6280u, 0x6268u), ENG(0x6288u, 0x6270u) })             // voblist, voblist_items
-    for (char* n = AT(char*, AT(char*, world, off), 8); n; n = AT(char*, n, 8)) if (AT(void*, n, 4) == vob) return true;
+  for (unsigned off : { ENG(0x6280u, 0x6268u), ENG(0x6288u, 0x6270u) })  // voblist, voblist_items
+    for (char* n = AT(char*, AT(char*, world, off), 8); n; n = AT(char*, n, 8))
+      if (AT(void*, n, 4) == vob) return true;
   return false;
 }
 
@@ -837,7 +1067,9 @@ auto Hook_RemoveFromLists = HOOK(ENG(0x00780990, 0x006D7750), &RemoveFromLists_h
 static std::unordered_set<void*> g_inLists;
 static void* g_inListsWorld = nullptr;
 void ListNotes_Clear() { g_inListsWorld = nullptr; }
-void ListNotes_Add(void* world, void* vob) { if (g_inListsWorld == world) g_inLists.insert(vob); }
+void ListNotes_Add(void* world, void* vob) {
+  if (g_inListsWorld == world) g_inLists.insert(vob);
+}
 
 static bool InNoList(void* world, void* vob) {
   if (g_inListsWorld != world) {
@@ -851,16 +1083,18 @@ static bool InNoList(void* world, void* vob) {
 
 void __fastcall RemoveFromLists_h(void* world, void* vob) {
   if (g_invDepth && vob && g_optOn[OPT_InvLoad] && IsMainThread()) {
-    typedef void*(__thiscall* ClassFn)(void*);
+    typedef void*(__thiscall * ClassFn)(void*);
     int refs = AT(int, vob, 4);
     if (refs >= 2 && refs <= 3 && !AT(void*, vob, ENG(0xB8, 0xA8)) && ((ClassFn)(*(void***)vob)[0])(vob) == kItemClass) {
-      if (g_optMode[OPT_InvLoad] != 3 || !InWorldLists(world, vob)) { S.invFast++; return; }
+      if (g_optMode[OPT_InvLoad] != 3 || !InWorldLists(world, vob)) {
+        S.invFast++;
+        return;
+      }
       if (S.invBad++ < 20) Diag::Log("!!! FastInventoryLoad: item %p with %d references is in a world list", vob, refs);
-    }
-    else S.invSlow++;
+    } else S.invSlow++;
   }
   if (vob && g_optOn[OPT_ListRemove] && InSession() && IsMainThread() && AT(int, vob, 4) > 0) {
-    typedef void*(__thiscall* ClassFn)(void*);
+    typedef void*(__thiscall * ClassFn)(void*);
     if (((ClassFn)(*(void***)vob)[0])(vob) == kItemClass && InNoList(world, vob)) {
       S.listFast++;
       if (g_optMode[OPT_ListRemove] != 3 || !InWorldLists(world, vob)) return;
@@ -872,7 +1106,19 @@ void __fastcall RemoveFromLists_h(void* world, void* vob) {
 }
 
 // =====================================================================================================
-void Opt_SessionBegin() { S = Stats{}; ItemScripts_Forget(); ListNotes_Clear(); WorldOpts_SessionBegin(); LoopOpts_SessionBegin(); NpcOpts_SessionBegin(); SaveOpts_SessionBegin(); LoadCopy_SessionBegin(); Heap_SessionBegin(); ScriptHooks_On(); Gothic1_SessionBegin(); }
+void Opt_SessionBegin() {
+  S = Stats{};
+  ItemScripts_Forget();
+  ListNotes_Clear();
+  WorldOpts_SessionBegin();
+  LoopOpts_SessionBegin();
+  NpcOpts_SessionBegin();
+  SaveOpts_SessionBegin();
+  LoadCopy_SessionBegin();
+  Heap_SessionBegin();
+  ScriptHooks_On();
+  Gothic1_SessionBegin();
+}
 
 void Opt_SessionEnd() {
   ScriptHooks_Off();
@@ -889,12 +1135,14 @@ void Opt_SessionEnd() {
 }
 
 void Opt_WriteStats(FILE* f) {
-  fprintf(f, "  -- read: served=%ld fills=%ld seeks in buffer=%ld badpos=%ld  lines: fast=%ld checked=%ld BAD=%ld  waypoint lookups=%ld  string map: fast=%ld rebuilds=%ld BAD=%ld\n"
-             "     write: buffered=%ld flushes=%ld failed=%ld  dialogs: count=%ld order=%08X fast rebuilds=%ld  engine errors=%ld\n"
-             "     ray caches=%ld  ground traces: remembered=%ld new=%ld BAD=%ld  inventory items: fast=%ld slow=%ld BAD=%ld\n",
-          S.readServed, S.readFills, S.seekFast, S.readPosBad, S.lineFast, S.lineChecked, S.lineBad, S.fastWp, S.mapFast, S.mapRebuild, S.mapBad,
-          S.writeBuffered, S.writeFlushes, S.writeBad, S.infoCount, S.infoHash, S.infoFast, S.faults,
-          S.rayFast, S.traceHit, S.traceMiss, S.traceBad, S.invFast, S.invSlow, S.invBad);
+  fprintf(
+      f,
+      "  -- read: served=%ld fills=%ld seeks in buffer=%ld badpos=%ld  lines: fast=%ld checked=%ld BAD=%ld  waypoint lookups=%ld  string map: fast=%ld rebuilds=%ld BAD=%ld\n"
+      "     write: buffered=%ld flushes=%ld failed=%ld  dialogs: count=%ld order=%08X fast rebuilds=%ld  engine errors=%ld\n"
+      "     ray caches=%ld  ground traces: remembered=%ld new=%ld BAD=%ld  inventory items: fast=%ld slow=%ld BAD=%ld\n",
+      S.readServed, S.readFills, S.seekFast, S.readPosBad, S.lineFast, S.lineChecked, S.lineBad, S.fastWp, S.mapFast, S.mapRebuild, S.mapBad, S.writeBuffered,
+      S.writeFlushes, S.writeBad, S.infoCount, S.infoHash, S.infoFast, S.faults, S.rayFast, S.traceHit, S.traceMiss, S.traceBad, S.invFast, S.invSlow,
+      S.invBad);
   WorldOpts_WriteStats(f);
   LoopOpts_WriteStats(f);
   ItemScripts_WriteStats(f);
@@ -909,4 +1157,4 @@ void Opt_WriteStats(FILE* f) {
   if (S.cacheTraces) fprintf(f, "     read from the world cache file: %ld ground traces, %ld lights\n", S.cacheTraces, S.cacheLights);
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

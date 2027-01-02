@@ -16,10 +16,9 @@ struct Info {
 };
 
 // Walks user address space from 0x10000 in one pass. query(addr, base, size, isFree) mirrors VirtualQuery.
-template <typename Addr, typename QueryFn>
-Info Walk(QueryFn&& query) {
+template <typename Addr, typename QueryFn> Info Walk(QueryFn&& query) {
   uint64_t total = 0, best = 0;
-  for (Addr a = 0x10000; ; ) {
+  for (Addr a = 0x10000;;) {
     Addr base = 0, size = 0;
     bool isFree = false;
     if (!query(a, base, size, isFree)) break;
@@ -35,8 +34,7 @@ Info Walk(QueryFn&& query) {
 }
 
 // Returns free MB from statusFn (GlobalMemoryStatusEx) when valid and >= verifyBelowMB; otherwise walks via walkFn.
-template <typename StatusFn, typename WalkFn>
-unsigned FreeMB(unsigned verifyBelowMB, StatusFn&& statusFn, WalkFn&& walkFn) {
+template <typename StatusFn, typename WalkFn> unsigned FreeMB(unsigned verifyBelowMB, StatusFn&& statusFn, WalkFn&& walkFn) {
   uint64_t avail = 0, total = 0;
   if (statusFn(avail, total) && total > 0 && avail <= total) {
     uint64_t mb = avail >> 20;
@@ -47,8 +45,7 @@ unsigned FreeMB(unsigned verifyBelowMB, StatusFn&& statusFn, WalkFn&& walkFn) {
 
 // Low-memory check for Fixes_OnFrame: skips the walk when GlobalMemoryStatusEx reports >= 2 * limitMB free;
 // otherwise walks once and decides using the exact walked freeMB and largestBlockMB.
-template <typename StatusFn, typename WalkFn>
-bool CheckLowMemory(unsigned limitMB, unsigned needBlockMB, StatusFn&& statusFn, WalkFn&& walkFn, Info& out) {
+template <typename StatusFn, typename WalkFn> bool CheckLowMemory(unsigned limitMB, unsigned needBlockMB, StatusFn&& statusFn, WalkFn&& walkFn, Info& out) {
   if (limitMB == 0) return false;
   uint64_t avail = 0, total = 0;
   if (statusFn(avail, total) && total > 0 && avail <= total) {
@@ -71,8 +68,7 @@ struct MinTracker {
 
   unsigned Value() const { return minMB == UINT_MAX ? 0 : minMB; }
 
-  template <typename StatusFn, typename WalkFn>
-  void Sample(unsigned verifyBelowMB, StatusFn&& statusFn, WalkFn&& walkFn) {
+  template <typename StatusFn, typename WalkFn> void Sample(unsigned verifyBelowMB, StatusFn&& statusFn, WalkFn&& walkFn) {
     if (trust == Trust::Untrusted) return;
     uint64_t avail = 0, total = 0;
     const bool ok = statusFn(avail, total) && total > 0 && avail <= total;
@@ -104,12 +100,11 @@ struct MinTracker {
     if (real < minMB) minMB = real;
   }
 
-  template <typename WalkFn>
-  void Finish(WalkFn&& walkFn) {
+  template <typename WalkFn> void Finish(WalkFn&& walkFn) {
     if (trust != Trust::Untrusted) return;
     const unsigned real = walkFn().freeMB;
     if (real < minMB) minMB = real;
   }
 };
 
-} // namespace AddressSpace
+}  // namespace AddressSpace

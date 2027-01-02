@@ -22,7 +22,11 @@ namespace GOTHIC_ENGINE {
 
 bool g_deathLoad = true;
 
-struct Save { int slot = 0; long long when = 0; std::string line; };
+struct Save {
+  int slot = 0;
+  long long when = 0;
+  std::string line;
+};
 static std::vector<Save> g_saves;
 static size_t g_chosen = 0;
 static bool g_dead = false;
@@ -42,7 +46,10 @@ static bool ReadInfo(const std::string& path, Save& out) {
   while (fgets(line, sizeof(line), f) && !titled) {
     line[strcspn(line, "\r\n")] = 0;
     if (!known && sscanf(line, "date %d.%d.%d %d:%d:%d", &d, &m, &y, &h, &n, &s) == 6) known = true;
-    if (const char* t = strstr(line, "Title=string:")) { title = t + 13; titled = true; }
+    if (const char* t = strstr(line, "Title=string:")) {
+      title = t + 13;
+      titled = true;
+    }
   }
   fclose(f);
   if (!known || !titled) return false;
@@ -75,14 +82,18 @@ static void ReadList() {
     if (ReadInfo(saves + (slot ? "savegame" + std::to_string(slot) : std::string("quicksave")) + "\\SAVEINFO.SAV", s)) g_saves.push_back(s);
   }
   std::stable_sort(g_saves.begin(), g_saves.end(), [](const Save& a, const Save& b) { return a.when > b.when; });
-  Diag::Log("the player died: %u saves, the newest is slot %d (%s)", (unsigned)g_saves.size(), g_saves.empty() ? -1 : g_saves[0].slot, g_saves.empty() ? "" : g_saves[0].line.c_str());
+  Diag::Log("the player died: %u saves, the newest is slot %d (%s)", (unsigned)g_saves.size(), g_saves.empty() ? -1 : g_saves[0].slot,
+            g_saves.empty() ? "" : g_saves[0].line.c_str());
 }
 
 // only a key that goes down now counts, not one that is still held from the fight
 static bool Pressed(int key) {
   static bool held[256];
   static bool known[256];
-  if (g_testKey == key) { g_testKey = 0; return true; }
+  if (g_testKey == key) {
+    g_testKey = 0;
+    return true;
+  }
   DWORD process = 0;
   GetWindowThreadProcessId(GetForegroundWindow(), &process);
   const bool down = process == GetCurrentProcessId() && (GetAsyncKeyState(key) & 0x8000) != 0;
@@ -125,10 +136,16 @@ void DeathLoad_OnFrame() {
     return;
   }
   // at once: whoever has died wants to go on
-  if (!g_dead) { g_dead = true; ReadList(); }
+  if (!g_dead) {
+    g_dead = true;
+    ReadList();
+  }
   if (g_saves.empty()) return;
   // the game may have opened its menu
-  if (zCMenu::GetActive()) { if (g_deathView) g_deathView->ClrPrintwin(); return; }
+  if (zCMenu::GetActive()) {
+    if (g_deathView) g_deathView->ClrPrintwin();
+    return;
+  }
   const bool space = Pressed(VK_SPACE), right = Pressed(VK_RIGHT), left = Pressed(VK_LEFT);
   if (right && g_chosen + 1 < g_saves.size()) g_chosen++;
   if (left) g_chosen = 0;
@@ -143,4 +160,4 @@ void DeathLoad_OnFrame() {
   Show();
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

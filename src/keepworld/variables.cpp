@@ -15,14 +15,14 @@ struct Text : Cursor {
     char digits[12];
     const auto last = std::to_chars(digits, digits + sizeof(digits), number).ptr;
     while (p < end && *p == '\t') ++p;
-    for (std::string_view part : {name, std::string_view(digits, number < 0 ? 0 : last - digits), behind, type}) {
+    for (std::string_view part : { name, std::string_view(digits, number < 0 ? 0 : last - digits), behind, type }) {
       if (size_t(end - p) < part.size() || std::memcmp(p, part.data(), part.size())) return fail(), std::string_view();
       p += part.size();
     }
     const char *const from = p, *const stop = static_cast<const char*>(std::memchr(p, '\n', end - p));
     if (!stop) return fail(), std::string_view();
     p = stop + 1;
-    return {from, size_t(stop - from)};
+    return { from, size_t(stop - from) };
   }
   int number(std::string_view digits) {
     int value = 0;
@@ -36,7 +36,7 @@ struct Text : Cursor {
   int value(int i, int k) {
     char behind[14] = "_";
     const auto last = std::to_chars(behind + 1, behind + sizeof(behind), k).ptr;
-    return number(line("symValue", i, {behind, size_t(last - behind)}, "=int:"));
+    return number(line("symValue", i, { behind, size_t(last - behind) }, "=int:"));
   }
 };
 // [12h][4 number of the name of the entry][type: 1 text, 2 number][2 length and the text, or 4]
@@ -60,7 +60,7 @@ struct Safe : Cursor {
     std::memcpy(&size, p, 2);
     if (end - p < 2 + size) return fail(), std::string_view();
     p += 2 + size;
-    return {p - size, size};
+    return { p - size, size };
   }
   int count(int) { return number(); }
   int value(int, int) { return number(); }
@@ -83,7 +83,7 @@ template <class In> bool read(In in, const char* file, List& out) {
 bool read(const char* file, unsigned size, unsigned from, bool text, List& out) {
   out = {};
   if (from >= size) return false;
-  const Cursor at{file + from, file + size};
-  return text ? read(Text{at}, file, out) : read(Safe{at}, file, out);
+  const Cursor at{ file + from, file + size };
+  return text ? read(Text{ at }, file, out) : read(Safe{ at }, file, out);
 }
 }

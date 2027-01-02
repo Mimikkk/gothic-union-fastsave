@@ -25,7 +25,10 @@ static bool Active(OptId o) { return g_optOn[o] && InSession() && IsMainThread()
 // =====================================================================================================
 // FastLoadCopy
 // =====================================================================================================
-struct Copy { std::string from, to; bool ok; };
+struct Copy {
+  std::string from, to;
+  bool ok;
+};
 static std::vector<Copy> g_copies;
 static HANDLE g_worker = nullptr;
 static bool g_collecting = false;
@@ -66,7 +69,11 @@ bool LoadCopy_Take(const std::string& source, const std::string& to) {
 }
 bool LoadCopy_Collecting() { return g_collecting; }
 
-void LoadCopy_Begin() { LoadCopy_Join(); g_copies.clear(); g_collecting = Active(OPT_LoadCopy) && SessionKind() == K_LOAD; }
+void LoadCopy_Begin() {
+  LoadCopy_Join();
+  g_copies.clear();
+  g_collecting = Active(OPT_LoadCopy) && SessionKind() == K_LOAD;
+}
 
 static void CopyNow(Copy& c) {
   if (!CopyFileA(c.from.c_str(), c.to.c_str(), FALSE)) Diag::Log("!!! FastLoadCopy: %s could not be copied (error %lu)", c.from.c_str(), GetLastError());
@@ -76,7 +83,10 @@ void LoadCopy_End() {
   g_collecting = false;
   if (g_copies.empty()) return;
   g_worker = CreateThread(nullptr, 0, CopyWorker, nullptr, 0, nullptr);
-  if (!g_worker) { for (Copy& c : g_copies) CopyNow(c); g_copies.clear(); }
+  if (!g_worker) {
+    for (Copy& c : g_copies) CopyNow(c);
+    g_copies.clear();
+  }
 }
 
 void LoadCopy_Join() {
@@ -90,7 +100,8 @@ void LoadCopy_Join() {
   g_worker = nullptr;
   S.copiesLater += (long)g_copies.size();
   S.copyWaitUs += (long)((b.QuadPart - a.QuadPart) * 1000000 / f.QuadPart);
-  for (Copy& c : g_copies) if (!c.ok) CopyNow(c);
+  for (Copy& c : g_copies)
+    if (!c.ok) CopyNow(c);
   g_copies.clear();
 }
 
@@ -98,7 +109,7 @@ void LoadCopy_JoinFor(void* file) {
   if (!g_worker) return;
   if (file) {
     zSTRING path = ((zFILE_FILE*)file)->GetFullPath();
-    const char* s = path.ToChar(), * name = s ? strrchr(s, '\\') : nullptr;
+    const char *s = path.ToChar(), *name = s ? strrchr(s, '\\') : nullptr;
     bool ours = !name;
     for (Copy& c : g_copies) ours = ours || _stricmp(name, c.to.c_str() + c.to.find_last_of('\\')) == 0;
     if (!ours) return;
@@ -110,16 +121,29 @@ void LoadCopy_JoinFor(void* file) {
 // FastMonitorLookup - USER32!EnumDisplayDevicesA
 // The answers are remembered for one second, so a monitor that is plugged in or switched off is noticed soon enough.
 // =====================================================================================================
-struct DeviceKey { std::string name; bool noName; DWORD index, flags, size; bool operator<(const DeviceKey& o) const { return std::tie(name, noName, index, flags, size) < std::tie(o.name, o.noName, o.index, o.flags, o.size); } };
-struct DeviceAnswer { BOOL ok; DWORD error; std::string data; };
+struct DeviceKey {
+  std::string name;
+  bool noName;
+  DWORD index, flags, size;
+  bool operator<(const DeviceKey& o) const { return std::tie(name, noName, index, flags, size) < std::tie(o.name, o.noName, o.index, o.flags, o.size); }
+};
+struct DeviceAnswer {
+  BOOL ok;
+  DWORD error;
+  std::string data;
+};
 static std::map<DeviceKey, DeviceAnswer> g_devices;
 
 BOOL WINAPI Devices_h(const char*, DWORD, DISPLAY_DEVICEA*, DWORD);
-static auto Hook_Devices = Union::CreateHook((void*)GetProcAddress(LoadLibraryA("user32.dll"), "EnumDisplayDevicesA"), &Devices_h, Union::HookType::Hook_Detours);
+static auto Hook_Devices =
+    Union::CreateHook((void*)GetProcAddress(LoadLibraryA("user32.dll"), "EnumDisplayDevicesA"), &Devices_h, Union::HookType::Hook_Detours);
 BOOL WINAPI Devices_h(const char* name, DWORD index, DISPLAY_DEVICEA* out, DWORD flags) {
   if (!g_optOn[OPT_Monitors] || !IsMainThread() || !out || out->cb < 4 || out->cb > 4096) return Hook_Devices(name, index, out, flags);
   static DWORD since = 0;
-  if (GetTickCount() - since > 1000) { g_devices.clear(); since = GetTickCount(); }
+  if (GetTickCount() - since > 1000) {
+    g_devices.clear();
+    since = GetTickCount();
+  }
   DeviceKey k{ name ? name : "", !name, index, flags, out->cb };
   auto it = g_devices.find(k);
   if (it == g_devices.end()) {
@@ -144,4 +168,4 @@ void LoadCopy_WriteStats(FILE* f) {
   fprintf(f, "     files copied by another thread: %ld, waited %.1f ms  monitor lookups: fast=%ld\n", S.copiesLater, S.copyWaitUs / 1000.0, S.devicesFast);
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

@@ -20,7 +20,7 @@ template <class T> std::vector<T*> some(zCListSort<zCVob>* list, size_t count, z
   if (all.size() > count) all.resize(count);
   return all;
 }
-void collect(zCTree<zCVob>* node, std::vector<zCVob*>& out) {   // only good until something is removed, a fire that goes out as well
+void collect(zCTree<zCVob>* node, std::vector<zCVob*>& out) {  // only good until something is removed, a fire that goes out as well
   for (auto* child = node->firstChild; child; child = child->next) {
     out.push_back(child->data);
     collect(child, out);
@@ -35,7 +35,7 @@ template <class T> std::vector<T*> pick(const std::vector<zCVob*>& from, size_t 
   }
   return out;
 }
-int items[] = {0, 0, 0};
+int items[] = { 0, 0, 0 };
 }
 
 namespace lab {
@@ -45,7 +45,7 @@ std::string chaos(int seed) {
   auto* spawns = ogame->GetSpawnManager();
   if (!items[0])
     for (int i = 0, n = 0; i < parser->symtab.table.GetNum() && n < 3; ++i)
-      for (const char* name : {"ITFO_APPLE", "ITMI_GOLD", "ITPO_HEALTH_01"})
+      for (const char* name : { "ITFO_APPLE", "ITMI_GOLD", "ITPO_HEALTH_01" })
         if (!std::strcmp(parser->symtab.table[i]->name.ToChar(), name)) items[n++] = i;
   int scripts = 0, talks = 0, people = 0, things = 0;
 
@@ -54,8 +54,12 @@ std::string chaos(int seed) {
     if (s->type != zPAR_TYPE_INT || s->flags || s->ele != 1 || s->single_intdata < 0 || s->single_intdata > 1000 || dice(20)) continue;
     const char* name = s->name.ToChar();
     if (std::strchr(name, '.')) continue;
-    for (const char* part : {"MIS_", "KNOWS", "DAY", "TOLD", "FIRST", "ONCE", "REWARD"})
-      if (std::strstr(name, part)) { ++s->single_intdata; ++scripts; break; }
+    for (const char* part : { "MIS_", "KNOWS", "DAY", "TOLD", "FIRST", "ONCE", "REWARD" })
+      if (std::strstr(name, part)) {
+        ++s->single_intdata;
+        ++scripts;
+        break;
+      }
   }
   for (auto* n = ogame->infoman->infoList.next; n; n = n->next)
     if (!dice(20)) n->data->told = !n->data->told, ++talks;
@@ -78,7 +82,8 @@ std::string chaos(int seed) {
   int day, hour, minute;
   ogame->GetTime(day, hour, minute);
   ogame->SetTime(day + 1, hour, minute);
-  if (auto* sky = static_cast<zCSkyControler_Outdoor*>(world->skyControlerOutdoor)) ++sky->rainFX.m_iRainCtr, sky->rainFX.timeStartRain = 0.1f, sky->rainFX.timeStopRain = 0.9f;
+  if (auto* sky = static_cast<zCSkyControler_Outdoor*>(world->skyControlerOutdoor))
+    ++sky->rainFX.m_iRainCtr, sky->rainFX.timeStartRain = 0.1f, sky->rainFX.timeStopRain = 0.9f;
 
   std::vector<oCNpc*> asleep;
   for (auto* n = world->voblist_npcs->next; n; n = n->next)
@@ -89,22 +94,34 @@ std::string chaos(int seed) {
     asleep.erase(asleep.begin() + at);
     ++people;
     switch (i % 10) {
-    case 0: npc->SetAttribute(0, 0); break;
-    case 1: npc->attribute[0] = (std::max)(1, npc->attribute[0] / 2); break;
-    case 2: ++npc->aiscriptvars[dice(90)]; break;
-    case 3: npc->attitude = npc->tmp_attitude = dice(4); break;
-    case 4: if (items[0]) npc->PutInInv(items[0], 2); break;
-    case 5: if (auto* n = npc->inventory2.inventory.next) if (oCItem* item = npc->RemoveFromInv(n->data, 1)) world->RemoveVob(item); break;   // the lists of the world hold it, 0x70CFB2
-    case 6: npc->SetGuild(1 + dice(12)); npc->name[0] = zSTRING("QUICKTEST"); break;
-    case 7: spawns->DeleteNpc(npc); break;
-    // No savegame holds these, so a load has to forget them.
-    case 8:
-      if (std::strstr(npc->head_visualName.ToChar(), "HUM_HEAD")) {
-        zSTRING body = npc->body_visualName, head("HUM_HEAD_BALD");
-        npc->SetAdditionalVisuals(body, npc->body_TexVarNr, npc->body_TexColorNr, head, 50, 1, -1);
-      }
-      break;
-    case 9: npc->noFocus = !npc->noFocus; npc->damage[2] += 5; npc->soundVob = player; break;
+      case 0: npc->SetAttribute(0, 0); break;
+      case 1: npc->attribute[0] = (std::max)(1, npc->attribute[0] / 2); break;
+      case 2: ++npc->aiscriptvars[dice(90)]; break;
+      case 3: npc->attitude = npc->tmp_attitude = dice(4); break;
+      case 4:
+        if (items[0]) npc->PutInInv(items[0], 2);
+        break;
+      case 5:
+        if (auto* n = npc->inventory2.inventory.next)
+          if (oCItem* item = npc->RemoveFromInv(n->data, 1)) world->RemoveVob(item);
+        break;  // the lists of the world hold it, 0x70CFB2
+      case 6:
+        npc->SetGuild(1 + dice(12));
+        npc->name[0] = zSTRING("QUICKTEST");
+        break;
+      case 7: spawns->DeleteNpc(npc); break;
+      // No savegame holds these, so a load has to forget them.
+      case 8:
+        if (std::strstr(npc->head_visualName.ToChar(), "HUM_HEAD")) {
+          zSTRING body = npc->body_visualName, head("HUM_HEAD_BALD");
+          npc->SetAdditionalVisuals(body, npc->body_TexVarNr, npc->body_TexColorNr, head, 50, 1, -1);
+        }
+        break;
+      case 9:
+        npc->noFocus = !npc->noFocus;
+        npc->damage[2] += 5;
+        npc->soundVob = player;
+        break;
     }
   }
   // A load gives back what the script of the instance gives. Animals have none, so look for those who do. Whoever lost one before a load
@@ -115,7 +132,8 @@ std::string chaos(int seed) {
       while (npc->activeOverlays.GetNum()) npc->RemoveOverlay(zSTRING(npc->activeOverlays[0])), ++people;
   for (int i = 0, bare = 0; i < 2000 && bare < 20 && !asleep.empty(); ++i) {
     oCNpc* npc = asleep[dice(unsigned(asleep.size()))];
-    if (const int worn = npc->activeOverlays.GetNum()) npc->RemoveOverlay(zSTRING(npc->activeOverlays[dice(unsigned(worn))])), lost.insert(npc->GetObjectName().ToChar()), ++bare, ++people;
+    if (const int worn = npc->activeOverlays.GetNum())
+      npc->RemoveOverlay(zSTRING(npc->activeOverlays[dice(unsigned(worn))])), lost.insert(npc->GetObjectName().ToChar()), ++bare, ++people;
   }
   // The engine leaves a node behind when it puts somebody with an effect to sleep. Easy to overlook, so change all of them.
   for (auto* n = world->voblist_npcs->next; n; n = n->next)
@@ -127,7 +145,7 @@ std::string chaos(int seed) {
     const char* name = now ? now->name.ToChar() : "";
     const char* number = std::strrchr(name, '_');
     if (std::strncmp(name, "RTN_", 4) || !number || number < name + 5) continue;
-    for (const char* kind : {"TOT", "FOLLOW", "GUIDE", "WAIT"}) {
+    for (const char* kind : { "TOT", "FOLLOW", "GUIDE", "WAIT" }) {
       const int to = parser->GetIndex(zSTRING((std::string("RTN_") + kind + number).c_str()));
       if (to < 0 || to == npc->daily_routine) continue;
       npc->state.ChangeRoutine(to);
@@ -142,18 +160,21 @@ std::string chaos(int seed) {
     if (what == 0) box->SetLocked(!box->locked);
     else if (what == 1) box->SetPickLockStr(zSTRING("LLRR"));
     else if (what == 2 && items[1]) box->Insert(zfactory->CreateItem(items[1]));
-    else if (auto* n = box->containList.next) if (oCItem* item = box->Remove(n->data, 1)) world->RemoveVob(item);
+    else if (auto* n = box->containList.next)
+      if (oCItem* item = box->Remove(n->data, 1)) world->RemoveVob(item);
   }
   // Only doors and chests: the scripts of other mobs crash when nobody uses them.
-  for (auto* mob : some<oCMobLockable>(world->voblist, 80)) if (!mob->onStateFuncName.Length()) mob->OnTrigger(player, player), ++things;
-  for (auto* mob : some<oCMobLockable>(world->voblist, 40)) if (!mob->onStateFuncName.Length()) mob->OnUntrigger(player, player), ++things;
+  for (auto* mob : some<oCMobLockable>(world->voblist, 80))
+    if (!mob->onStateFuncName.Length()) mob->OnTrigger(player, player), ++things;
+  for (auto* mob : some<oCMobLockable>(world->voblist, 40))
+    if (!mob->onStateFuncName.Length()) mob->OnUntrigger(player, player), ++things;
   for (auto* fire : some<oCMobFire>(world->voblist, 30)) dice(2) ? fire->OnTrigger(player, player) : fire->OnUntrigger(player, player), ++things;
   for (auto* door : some<oCMobDoor>(world->voblist, 30)) door->SetLocked(!door->locked), ++things;
   std::vector<zCVob*> all;
   collect(&world->globalVobTree, all);
   for (auto* mover : pick<zCMover>(all, 12)) mover->OnTrigger(player, player), ++things;
   for (auto* light : pick<zCVobLight>(all, 40)) {
-    if (light->dontWriteIntoArchive) continue;   // the glow of an item: no script gets at it
+    if (light->dontWriteIntoArchive) continue;  // the glow of an item: no script gets at it
     ++things;
     if (dice(2)) light->SetRange(light->lightData.range * 0.5f, 1);
     else light->lightData.lightColor.dword ^= 0x00202020;
@@ -189,7 +210,11 @@ std::string chaos(int seed) {
     if (!fire || fire->state != 1 || !fire->fireVobtree || !fire->fireVobtree->globalVobTreeNode || burning++ % 2) continue;
     std::vector<zCVob*> parts;
     collect(fire->fireVobtree->globalVobTreeNode, parts);
-    for (zCVob* part : parts) if (auto* sound = zDYNAMIC_CAST<zCVobSound>(part)) { sound->OnUntrigger(player, player), ++silent; break; }
+    for (zCVob* part : parts)
+      if (auto* sound = zDYNAMIC_CAST<zCVobSound>(part)) {
+        sound->OnUntrigger(player, player), ++silent;
+        break;
+      }
   }
   return text("OK scripts=%d talks=%d people=%d things=%d silent=%d", scripts, talks, people, things, silent);
 }
@@ -206,7 +231,9 @@ std::string mess(int count, bool die) {
       npc->DoDie(player);
       ++killed;
     }
-    if (oCItem* item = closest<oCItem>(world->voblist, here, [&](oCItem* n) { return n->globalVobTreeNode && n->globalVobTreeNode->parent == &world->globalVobTree; })) taken += player->DoTakeVob(item) != 0;
+    if (oCItem* item =
+            closest<oCItem>(world->voblist, here, [&](oCItem* n) { return n->globalVobTreeNode && n->globalVobTreeNode->parent == &world->globalVobTree; }))
+      taken += player->DoTakeVob(item) != 0;
     if (auto* node = player->inventory2.inventory.next; node && node->data)
       if (oCItem* item = player->RemoveFromInv(node->data, 1)) dropped += player->DoDropVob(item) != 0;
     if (auto* box = closest<oCMobContainer>(world->voblist, here, [](oCMobContainer* c) { return c->containList.next != nullptr; }))
@@ -252,10 +279,10 @@ std::string clubs() {
 std::string flames() {
   const int index = parser->GetIndex("SHADOWBEAST_ADDON_FIRE");
   if (index < 0) return "ERR the game has no such monster";
-  player->variousFlags |= 2;   // NPC_FLAG_IMMORTAL
+  player->variousFlags |= 2;  // NPC_FLAG_IMMORTAL
   zCWaypoint* point = ogame->GetGameWorld()->wayNet->GetNearestWaypoint(player->GetPositionWorld() + zVEC3(800, 0, 0));
   oCNpc* beast = ogame->GetSpawnManager()->SpawnNpc(index, point->name, 0);
-  if (beast && !beast->effectList.GetNum()) {   // far away it sleeps, and the fire begins when it wakes up
+  if (beast && !beast->effectList.GetNum()) {  // far away it sleeps, and the fire begins when it wakes up
     zVEC3 at = player->GetPositionWorld() + zVEC3(300, 0, 0);
     beast->Enable(at);
   }

@@ -7,16 +7,23 @@
 
 namespace sparse {
 using u32 = std::uint32_t;
-struct Entry { void* key; void* object; int index; u32 refs; };   // refs: top bit = used, the rest = probes that passed here
-struct Table { u32 vtable, iterators, size, minSize; Entry* entries; u32 filled, maxRefs, resize; };
+struct Entry {
+  void* key;
+  void* object;
+  int index;
+  u32 refs;
+};  // refs: top bit = used, the rest = probes that passed here
+struct Table {
+  u32 vtable, iterators, size, minSize;
+  Entry* entries;
+  u32 filled, maxRefs, resize;
+};
 static_assert(sizeof(Entry) == 16 && sizeof(Table) == 0x20, "layout of zCSparseArray");
 constexpr u32 Used = 0x80000000u, None = ~0u, Unsure = ~1u;
 
 inline bool plain(const Table* t) { return t->vtable == 0x00831B50 && !t->iterators && t->size > 2 && t->entries; }
 inline u32 wanted(const Table* t) { return (std::max)(t->filled * 3, t->minSize); }
-inline Entry* allocate(u32 size) {
-  return static_cast<Entry*>(reinterpret_cast<void*(__cdecl*)(u32)>(0x00565F70)(size * sizeof(Entry)));
-}
+inline Entry* allocate(u32 size) { return static_cast<Entry*>(reinterpret_cast<void*(__cdecl*)(u32)>(0x00565F70)(size * sizeof(Entry))); }
 inline void release(Entry* entries) { reinterpret_cast<void(__cdecl*)(void*)>(0x00565F80)(entries); }
 
 struct Probe {
@@ -36,7 +43,7 @@ inline u32 find(const Table* t, void* key) {
   for (Probe p(key, t->size);; p.next()) {
     const Entry& e = t->entries[p.slot];
     if (!(e.refs & ~Used)) return None;
-    if (!(e.refs & Used)) return Unsure;   // a deleted entry: the engine may move things around
+    if (!(e.refs & Used)) return Unsure;  // a deleted entry: the engine may move things around
     if (e.key == key) return p.slot;
   }
 }
@@ -69,7 +76,7 @@ inline void grow(Table* t, u32 atLeast) {
   for (u32 i = 0; i < t->size; ++i) t->entries[i].refs = 0;
   for (u32 i = before; i--;)
     if (old[i].refs & Used) {
-      const u32 slot = insert(t, old[i].key);   // may rebuild the table once more: entries only after it
+      const u32 slot = insert(t, old[i].key);  // may rebuild the table once more: entries only after it
       Entry& e = t->entries[slot];
       e.object = old[i].object;
       e.index = old[i].index;

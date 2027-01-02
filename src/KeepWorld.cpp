@@ -27,7 +27,7 @@
 
 namespace GOTHIC_ENGINE {
 
-static int g_mode = 0;                   // of keepworld\: 0 off, 1 on, 2 on and compared
+static int g_mode = 0;  // of keepworld\: 0 off, 1 on, 2 on and compared
 static bool g_used = false, g_test = false;
 
 // in the main menu and in every frame: the scripts and the other plugins are ready then
@@ -39,13 +39,17 @@ void KeepWorld_OnFrame() {
   quickload::start(mode);
 }
 
-void KeepWorld_Deleted(void* object) { if (g_used) quickload::deleted((zCObject*)object); }
+void KeepWorld_Deleted(void* object) {
+  if (g_used) quickload::deleted((zCObject*)object);
+}
 bool KeepWorld_Saves() { return quickload::saves(); }
 bool KeepWorld_Writing() { return quickload::writing::busy(); }
-void KeepWorld_Wait() { if (g_used && !InClone()) quickload::writing::join(); }
+void KeepWorld_Wait() {
+  if (g_used && !InClone()) quickload::writing::join();
+}
 void KeepWorld_EnterClone() { quickload::leave(); }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE
 
 namespace quickload {
 using namespace GOTHIC_ENGINE;
@@ -66,7 +70,7 @@ void log(const char* format, ...) {
 }
 
 const unsigned char* beneath(Word address) {
-  const unsigned char* now = (const unsigned char*)address, * before = Diag::BeforeHook(address);
+  const unsigned char *now = (const unsigned char*)address, *before = Diag::BeforeHook(address);
   if (*now != 0xE9 || !before) return now;
   HMODULE self = nullptr, owner = nullptr;
   const DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
@@ -84,7 +88,10 @@ static void ForgetLists() {
 }
 ListsCutShort::ListsCutShort() {
   if (g_cutShort++) return;
-  for (int i = 0; i < 3; i++) { g_before[i] = g_optOn[kWithLists[i]]; g_optOn[kWithLists[i]] = false; }
+  for (int i = 0; i < 3; i++) {
+    g_before[i] = g_optOn[kWithLists[i]];
+    g_optOn[kWithLists[i]] = false;
+  }
   ForgetLists();
 }
 ListsCutShort::~ListsCutShort() {

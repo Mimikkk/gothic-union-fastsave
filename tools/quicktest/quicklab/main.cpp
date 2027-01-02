@@ -42,18 +42,18 @@ int firstSlot = -1;
 
 // The longest pause between two frames, and the first frame after it.
 namespace frames {
-constexpr Word Slot = 0x0083C29C;   // oCGame::Render in the table of oCGame
+constexpr Word Slot = 0x0083C29C;  // oCGame::Render in the table of oCGame
 using Render = void(__fastcall*)(void*, int);
 Render render;
 double last, gap, next, image;
-unsigned count, loading, empty;   // loading: pictures with the loading screen in them. empty: without the world
+unsigned count, loading, empty;  // loading: pictures with the loading screen in them. empty: without the world
 using RenderViews = void(__fastcall*)(zCView*, int);
 RenderViews renderViews;
 void __fastcall drawViews(zCView* view, int edx) {
   if (view == screen && ogame && ogame->load_screen) ++loading;
   renderViews(view, edx);
 }
-void countLoading() {   // zCView::Render in the table of the screen
+void countLoading() {  // zCView::Render in the table of the screen
   auto* const place = reinterpret_cast<RenderViews*>(*reinterpret_cast<Word*>(screen) + 0x2C);
   DWORD old;
   VirtualProtect(place, 4, PAGE_READWRITE, &old);
@@ -72,7 +72,7 @@ void __fastcall draw(void* game, int edx) {
   const int pictures = world ? world->masterFrameCtr : 0;
   render(game, edx);
   if (world && world->masterFrameCtr == pictures) ++empty;
-  if (gap && !image && !at<int>(game, 0x144)) image = now();   // while that is set, the engine leaves the picture black after a load
+  if (gap && !image && !at<int>(game, 0x144)) image = now();  // while that is set, the engine leaves the picture black after a load
 }
 void start() {
   DWORD old;
@@ -83,7 +83,8 @@ void start() {
   countLoading();
 }
 std::string take() {
-  const std::string out = text("OK n=%u gap=%.1f next=%.1f image=%.1f loading=%u empty=%u open=%d", count, gap, next, image, loading, empty, ogame && ogame->load_screen);
+  const std::string out =
+      text("OK n=%u gap=%.1f next=%.1f image=%.1f loading=%u empty=%u open=%d", count, gap, next, image, loading, empty, ogame && ogame->load_screen);
   count = loading = empty = 0;
   last = gap = next = image = 0;
   return out;
@@ -99,17 +100,17 @@ void __fastcall startGame(void* game, int edx, int number, const zSTRING& world)
   const int slot = firstSlot;
   firstNumber = number;
   firstWorld = world.ToChar();
-  at<void*>(gameMan, 0x78) = nullptr;   // the player of films: nobody watches, and a new game begins with one
+  at<void*>(gameMan, 0x78) = nullptr;  // the player of films: nobody watches, and a new game begins with one
   firstSlot = -1;
   if (slot < 0) return loadGame(game, edx, number, world);
-  call<void, int>(0x0042A040, gameMan, slot);   // CGameManager::Read_Savegame
+  call<void, int>(0x0042A040, gameMan, slot);  // CGameManager::Read_Savegame
   if (!firstDump.empty()) state::write(results + firstDump + ".txt");
 }
 
 // What the menu does for "new game", from 00429B34 on.
 std::string newGame() {
   void* game = at<void*>(gameMan, 0xC);
-  call<int>(0x00439670, at<void*>(gameMan, 0x24));   // oCSavegameManager::ClearCurrent
+  call<int>(0x00439670, at<void*>(gameMan, 0x24));  // oCSavegameManager::ClearCurrent
   call<void, int>(at(at<void*>(game, 0), 0x80), game, 0);
   at<int>(gameMan, 0x18) = 0;
   loadGame(game, 0, firstNumber, zSTRING(firstWorld.c_str()));
@@ -120,13 +121,15 @@ std::string newGame() {
 // What the screen says right now, for a player to read.
 // What the player can read. zCView::Blit leaves out what is printed into the screen itself, so that does not count.
 std::string messages() {
-  std::string out = "OK text=", places = " lines=";   // place, end, time that is left
+  std::string out = "OK text=", places = " lines=";  // place, end, time that is left
   for (zCView* view = screen->childs.root; view; view = view->next)
     for (auto* n = view->isOpen ? view->textLines.next : nullptr; n; n = n->next) {
       out += std::string(n->data->text.ToChar()) + "/";
-      places += text("%d,%d,%d,%.0f/", view->vposx + n->data->posx, view->vposy + n->data->posy, view->vposx + n->data->posx + view->FontSize(n->data->text), n->data->timer);
+      places += text("%d,%d,%d,%.0f/", view->vposx + n->data->posx, view->vposy + n->data->posy, view->vposx + n->data->posx + view->FontSize(n->data->text),
+                     n->data->timer);
     }
-  for (char& c : out) if (c == ' ' && &c > &out[2]) c = '_';
+  for (char& c : out)
+    if (c == ' ' && &c > &out[2]) c = '_';
   return out + places;
 }
 
@@ -156,7 +159,7 @@ std::string memory() {
 std::string where() {
   int hour = 0, minute = 0, menu = 0, day = 0;
   ogame->GetTime(day, hour, minute);
-  const int allowed = call<int, int&>(0x0042AAF0, gameMan, menu);   // CGameManager::MenuEnabled: may the player save now?
+  const int allowed = call<int, int&>(0x0042AAF0, gameMan, menu);  // CGameManager::MenuEnabled: may the player save now?
   auto& talks = oCInformationManager::GetInformationManager();
   std::string world = ogame->GetGameWorld()->worldFilename.ToChar();
   world = world.substr(world.find_last_of("\\/") + 1);
@@ -166,9 +169,11 @@ std::string where() {
   char draw[MAX_PATH]{}, windows[MAX_PATH]{};
   GetModuleFileNameA(GetModuleHandleA("ddraw.dll"), draw, MAX_PATH);
   GetWindowsDirectoryA(windows, MAX_PATH);
-  return text("OK mode=%d bag=%d state=%d plugin=%d gd3d11=%d d3d12=%d ", oCNpc::game_mode, player->inventory2.IsOpen(), player->GetBodyState(), plugin() != nullptr, _strnicmp(draw, windows, std::strlen(windows)) != 0, GetModuleHandleA("d3d12.dll") != nullptr) +
-    text("world=%s day=%d time=%d:%02d hp=%d save=%d talk=%d choices=%d x=%.1f y=%.1f z=%.1f ", world.substr(0, world.find('.')).c_str(), day, hour, minute, player->attribute[0],
-        menu && allowed, !talks.IsDone, choice ? at<int>(talks.DlgChoice, 0x104) : 0, p[0], p[1], p[2]) + saveOrder("counts", "");
+  return text("OK mode=%d bag=%d state=%d plugin=%d gd3d11=%d d3d12=%d ", oCNpc::game_mode, player->inventory2.IsOpen(), player->GetBodyState(),
+              plugin() != nullptr, _strnicmp(draw, windows, std::strlen(windows)) != 0, GetModuleHandleA("d3d12.dll") != nullptr) +
+         text("world=%s day=%d time=%d:%02d hp=%d save=%d talk=%d choices=%d x=%.1f y=%.1f z=%.1f ", world.substr(0, world.find('.')).c_str(), day, hour,
+              minute, player->attribute[0], menu && allowed, !talks.IsDone, choice ? at<int>(talks.DlgChoice, 0x104) : 0, p[0], p[1], p[2]) +
+         saveOrder("counts", "");
 }
 
 std::string run(const std::string& line) {
@@ -193,10 +198,10 @@ std::string run(const std::string& line) {
     ogame->TriggerChangeLevel(zSTRING(rest.substr(0, comma).c_str()), zSTRING(rest.substr(comma + 1).c_str()));
     return "OK";
   }
-  if (name == "endtalk") {   // the engine never ends a talk that a load has cut off, and then it takes no Quicksave
+  if (name == "endtalk") {  // the engine never ends a talk that a load has cut off, and then it takes no Quicksave
     auto& talks = oCInformationManager::GetInformationManager();
     if (!player->talkOther) talks.IsDone = 1;
-    if (oCNpc::game_mode == NPC_GAME_STEAL) player->CloseSteal();   // an answer opened somebody's pockets
+    if (oCNpc::game_mode == NPC_GAME_STEAL) player->CloseSteal();  // an answer opened somebody's pockets
     if (oCNpc::game_mode == NPC_GAME_PLUNDER) player->CloseDeadNpc();
     if (player->inventory2.IsOpen()) player->CloseInventory();
     return "OK";
@@ -222,7 +227,7 @@ std::string run(const std::string& line) {
   if (name == "memory") return memory();
   if (name == "newgame") return newGame();
   if (name == "quit") {
-    call<int>(0x00425780, gameMan);   // CGameManager::ExitGame
+    call<int>(0x00425780, gameMan);  // CGameManager::ExitGame
     return "OK";
   }
   const std::string answer = saveOrder(name, rest);
@@ -238,9 +243,9 @@ bool playable() { return ogame && player && ogame->GetGameWorld() && !ogame->inL
 void CALLBACK tick(HWND, UINT, UINT_PTR, DWORD) {
   static bool busy, ready;
   static double since;
-  if (busy || !playable()) return;   // loading takes messages too
+  if (busy || !playable()) return;  // loading takes messages too
   if (!since) since = now();
-  if (!waiting || now() - since < 1000) return;   // the plugin starts in the first frame, and has to do that by itself
+  if (!waiting || now() - since < 1000) return;  // the plugin starts in the first frame, and has to do that by itself
   busy = true;
   if (!ready) {
     ready = true;
@@ -256,9 +261,11 @@ void CALLBACK tick(HWND, UINT, UINT_PTR, DWORD) {
     if (to == std::string::npos) to = order.size();
     std::string one;
     // Windows swallows what leaves a timer, and then the game goes on as if nothing had happened.
-    try { one = run(order.substr(from, to - from)); }
-    catch (const std::exception& e) { one = std::string("ERR it threw ") + e.what(); }
-    catch (...) { one = "ERR it threw something"; }
+    try {
+      one = run(order.substr(from, to - from));
+    } catch (const std::exception& e) { one = std::string("ERR it threw ") + e.what(); } catch (...) {
+      one = "ERR it threw something";
+    }
     answer += (answer.empty() ? "" : " | ") + one;
     if (one.compare(0, 2, "OK")) break;
     from = order.find_first_not_of("; ", to);
@@ -322,7 +329,7 @@ BOOL WINAPI DllMain(HINSTANCE, DWORD why, void*) {
   mute();
   leaveClipboard();
   // No hooks of Union before the game runs: from the first one on it reads every new library, and dxcompiler.dll of D3D12 crashes it.
-  const int away = reinterpret_cast<int>(&startGame) - 0x00429BF9;   // the only call of oCGame::LoadGame
+  const int away = reinterpret_cast<int>(&startGame) - 0x00429BF9;  // the only call of oCGame::LoadGame
   patch(reinterpret_cast<void*>(0x00429BF5), &away, sizeof(away));
   done = CreateEventA(nullptr, FALSE, FALSE, nullptr);
   CloseHandle(CreateThread(nullptr, 0, talk, const_cast<char*>(pipe.c_str()), 0, nullptr));

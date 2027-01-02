@@ -8,15 +8,15 @@ using namespace Gothic_II_Addon;
 
 namespace lab {
 namespace {
-constexpr Word ReadSavegame = 0x0042A040, WriteSavegame = 0x0042A2D0;   // CGameManager
+constexpr Word ReadSavegame = 0x0042A040, WriteSavegame = 0x0042A2D0;  // CGameManager
 using Slot = void(__fastcall*)(CGameManager*, int, int);
 Slot readSavegame, writeSavegame;
 int loads, saves, lastLoad = -1, lastSave = -1;
 
 // For the next load or save, by any key or order.
 std::string dumpLoad, dumpSave;
-int againMode, againSlot = -1;   // save right after the load, before its first frame
-int twins[2] = {-1, -1};         // the engine writes the same moment to these slots first
+int againMode, againSlot = -1;  // save right after the load, before its first frame
+int twins[2] = { -1, -1 };      // the engine writes the same moment to these slots first
 void patch(unsigned char* code, const void* what, size_t size) {
   DWORD old;
   VirtualProtect(code, size, PAGE_EXECUTE_READWRITE, &old);
@@ -26,12 +26,13 @@ void patch(unsigned char* code, const void* what, size_t size) {
 }
 // Every save draws a frame. While one of these exists nobody lives on in it, so that all savegames show the same moment.
 struct Still {
-  unsigned char* const code[2] = {reinterpret_cast<unsigned char*>(0x00602C60), reinterpret_cast<unsigned char*>(0x00780D80)};   // zCVob::DoFrameActivity, oCWorldTimer::Timer
-  const unsigned char first[2] = {*code[0], *code[1]}, nothing = 0xC3;
+  unsigned char* const code[2] = { reinterpret_cast<unsigned char*>(0x00602C60),
+                                   reinterpret_cast<unsigned char*>(0x00780D80) };  // zCVob::DoFrameActivity, oCWorldTimer::Timer
+  const unsigned char first[2] = { *code[0], *code[1] }, nothing = 0xC3;
   Still() {
     for (auto* at : code) patch(at, &nothing, 1);
     zCEventManager::disableEventManagers = 1;
-    ogame->GetSpawnManager()->insertTime = 0;   // nobody wakes up
+    ogame->GetSpawnManager()->insertTime = 0;  // nobody wakes up
   }
   ~Still() {
     for (int i = 0; i < 2; ++i) patch(code[i], &first[i], 1);
@@ -46,7 +47,7 @@ void dump(std::string& name) {
 void __fastcall readAndDump(CGameManager* manager, int edx, int slot) {
   rememberHero();
   readSavegame(manager, edx, slot);
-  if (!manager->savegameManager->GetSavegame(slot)->DoesSavegameExist()) return;   // the engine loads nothing and says nothing
+  if (!manager->savegameManager->GetSavegame(slot)->DoesSavegameExist()) return;  // the engine loads nothing and says nothing
   dump(dumpLoad);
   if (againSlot >= 0) {
     const int to = againSlot;
@@ -77,7 +78,7 @@ void console(const int (&slots)[3]) {
   const int before = currentMode;
   for (int i = 0; i < 3; ++i) {
     if (i != 1) mode(i ? before : 0);
-    call<void, int, int>(0x006C5250, ogame, slots[i], 1);   // oCGame::WriteSavegame
+    call<void, int, int>(0x006C5250, ogame, slots[i], 1);  // oCGame::WriteSavegame
   }
 }
 // Detours follows the jump that another plugin left here, and sometimes fails on where it leads. So take that jump over.
@@ -121,7 +122,7 @@ std::string saveOrder(const std::string& name, const std::string& rest) {
     if (name == "load" && loads == before) return text("ERR slot %d was not loaded", a);
     return text("OK ms=%.0f", now() - start);
   }
-  if (name == "console") return in >> a >> b >> c, console({a, b, c}), "OK";
+  if (name == "console") return in >> a >> b >> c, console({ a, b, c }), "OK";
   if (name == "dump") return in >> file, dump(file), "OK";
   if (name == "dumpsave") return in >> dumpSave, "OK";
   if (name == "dumpload") return in >> dumpLoad, "OK";

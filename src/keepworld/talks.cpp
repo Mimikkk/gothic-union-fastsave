@@ -10,12 +10,12 @@ using namespace Gothic_II_Addon;
 
 namespace quickload {
 namespace {
-constexpr Word Text = 0x008319DC, BinSafe = 0x008316D4;   // SAVEDAT.SAV: Archolos has text, Gothic II has BinSafe
-bool on, fresh;   // fresh: the list is as the engine would have made it at the start of this load
-std::vector<oCInfo*> live;   // their instance calls functions, so only the engine can run it
-zCPar_Symbol* last;   // of the list
+constexpr Word Text = 0x008319DC, BinSafe = 0x008316D4;  // SAVEDAT.SAV: Archolos has text, Gothic II has BinSafe
+bool on, fresh;                                          // fresh: the list is as the engine would have made it at the start of this load
+std::vector<oCInfo*> live;                               // their instance calls functions, so only the engine can run it
+zCPar_Symbol* last;                                      // of the list
 double took;
-void* destroyed;   // what the engine calls to destroy the list
+void* destroyed;  // what the engine calls to destroy the list
 
 zCPar_Symbol* symbol(int index) {
   auto& all = parser->symtab.table;
@@ -25,7 +25,11 @@ bool equal(const zSTRING& a, const zSTRING& b) { return a.Length() == b.Length()
 
 // The dialog as its constructor and its script instance leave it. False when the instance does more than fill in constants.
 bool renew(oCInfo* info, zCPar_Symbol* instance) {
-  struct Value { int number; int* place; int get() const { return place ? *place : number; } } stack[4];
+  struct Value {
+    int number;
+    int* place;
+    int get() const { return place ? *place : number; }
+  } stack[4];
   auto& pd = info->pd;
   pd.npc = pd.nr = pd.conditions = pd.information = -1;
   pd.important = pd.trade = pd.permanent = 0;
@@ -38,7 +42,7 @@ bool renew(oCInfo* info, zCPar_Symbol* instance) {
       if (depth == 4) return false;
       const int value = *reinterpret_cast<const int*>(code);
       code += 4;
-      Value& top = stack[depth++] = {value, nullptr};
+      Value& top = stack[depth++] = { value, nullptr };
       if (what == zPAR_TOK_PUSHINT) continue;
       zCPar_Symbol* from = symbol(value);
       if (!from || from->ele != 1) return false;
@@ -55,9 +59,10 @@ bool renew(oCInfo* info, zCPar_Symbol* instance) {
     }
     if (depth < 2) return false;
     const Value to = stack[--depth], from = stack[--depth];
-    if (what == zPAR_OP_PLUS) stack[depth++] = {to.get() + from.get(), nullptr};
+    if (what == zPAR_OP_PLUS) stack[depth++] = { to.get() + from.get(), nullptr };
     else if ((what == zPAR_OP_IS || what == zPAR_TOK_ASSIGNFUNC) && to.place) *to.place = from.get();
-    else if (what == zPAR_TOK_ASSIGNSTR && to.place == reinterpret_cast<int*>(&pd.description) && from.place) text = reinterpret_cast<const zSTRING*>(from.place);
+    else if (what == zPAR_TOK_ASSIGNSTR && to.place == reinterpret_cast<int*>(&pd.description) && from.place)
+      text = reinterpret_cast<const zSTRING*>(from.place);
     else return false;
   }
 }
@@ -65,12 +70,12 @@ bool renew(oCInfo* info, zCPar_Symbol* instance) {
 // Unarchive of the engine or of zParserExtender: both only make the list. Somebody else's could do more, so it has to run.
 bool understood(oCInfoManager* all) {
   constexpr Word Function = 0x00703240;
-  const unsigned char original[] = {0x64, 0xA1, 0x00, 0x00, 0x00};
-  const Word to = at<Word>(at<void*>(all, 0), 4);   // zParserExtender puts its own function into the virtual table
+  const unsigned char original[] = { 0x64, 0xA1, 0x00, 0x00, 0x00 };
+  const Word to = at<Word>(at<void*>(all, 0), 4);  // zParserExtender puts its own function into the virtual table
   if (to == Function) return !std::memcmp(beneath(Function), original, sizeof(original));
   HMODULE owner{};
   return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<const char*>(to), &owner) &&
-    owner == GetModuleHandleA("zParserExtender.dll");
+         owner == GetModuleHandleA("zParserExtender.dll");
 }
 
 // Instead of the destructor and the constructor of the list in oCGame::ClearGameState.
@@ -90,7 +95,7 @@ bool __fastcall keepList(oCInfoManager* all) {
     instance->offset = int(&info->pd);
     if (!renew(info, instance)) live.push_back(info);
   }
-  zCPar_Symbol::SetUseInstance(last);   // as after the constructor
+  zCPar_Symbol::SetUseInstance(last);  // as after the constructor
   fresh = true;
   took = now() - start;
   return true;
@@ -105,7 +110,7 @@ __declspec(naked) void listSite() {
     jmp destroyed
   kept:
     mov eax, edi
-    mov dword ptr [esp], 0x006C60D1   // behind the constructor, which left the list in eax
+    mov dword ptr [esp], 0x006C60D1  // behind the constructor, which left the list in eax
     ret
   }
 }
@@ -119,7 +124,7 @@ bool readTold(oCInfoManager* all, zCArchiver& ar) {
     return char(zARC2_ID_HASH) + std::string(reinterpret_cast<const char*>(&index), 4) + type;
   };
   const std::string flag = text ? "Told=bool:" : entry("Told", zARC2_ID_int), name = text ? "\nInstName=string:" : entry("InstName", zARC2_ID_STRING);
-  const Word value = text ? 1 : 4, length = text ? 0 : 2, end = text;   // bytes of the flag, of the length of a name, behind a name
+  const Word value = text ? 1 : 4, length = text ? 0 : 2, end = text;  // bytes of the flag, of the length of a name, behind a name
   Word size = 0;
   int count = 0, written = 0;
   for (auto* n = all->infoList.next; n; n = n->next, ++count) size += flag.size() + value + name.size() + length + n->data->name.Length() + end;
@@ -158,9 +163,19 @@ void compare(oCInfoManager* all, zCArchiver& ar, unsigned start) {
   for (; a && b; a = a->next, b = b->next, ++count) {
     const oCInfo &x = *a->data, &y = *b->data;
     told += y.told;
-    const char* what = !equal(x.name, y.name) ? "name" : x.told != y.told ? "told" : x.instance != y.instance ? "instance" : x.pd.npc != y.pd.npc ? "npc" : x.pd.nr != y.pd.nr ? "nr" :
-      x.pd.important != y.pd.important ? "important" : x.pd.conditions != y.pd.conditions ? "condition" : x.pd.information != y.pd.information ? "information" : x.pd.trade != y.pd.trade ? "trade" :
-      x.pd.permanent != y.pd.permanent ? "permanent" : !equal(x.pd.description, y.pd.description) ? "description" : x.listChoices.next || y.listChoices.next ? "choices" : nullptr;
+    const char* what = !equal(x.name, y.name)                       ? "name"
+                       : x.told != y.told                           ? "told"
+                       : x.instance != y.instance                   ? "instance"
+                       : x.pd.npc != y.pd.npc                       ? "npc"
+                       : x.pd.nr != y.pd.nr                         ? "nr"
+                       : x.pd.important != y.pd.important           ? "important"
+                       : x.pd.conditions != y.pd.conditions         ? "condition"
+                       : x.pd.information != y.pd.information       ? "information"
+                       : x.pd.trade != y.pd.trade                   ? "trade"
+                       : x.pd.permanent != y.pd.permanent           ? "permanent"
+                       : !equal(x.pd.description, y.pd.description) ? "description"
+                       : x.listChoices.next || y.listChoices.next   ? "choices"
+                                                                    : nullptr;
     if (what && wrong++ < 20) log("WRONG dialog %u: %s of %s, the engine has %s", count, what, x.name.ToChar(), y.name.ToChar());
   }
   if (a || b) log("WRONG dialogs: %s are left", a ? "ours" : "the engine's");
@@ -185,15 +200,17 @@ void __fastcall readList(oCInfoManager* all, int, zCArchiver& ar) {
   }
   const double read = now();
   if (checks()) compare(all, ar, unsigned(from));
-  zCPar_Symbol::SetUseInstance(last);   // as after the engine's last one
+  zCPar_Symbol::SetUseInstance(last);  // as after the engine's last one
   log("  dialogs: list %.1f, %u with functions %.1f, told %.1f ms", took, unsigned(live.size()), called - start, read - called);
 }
 
 bool hook() {
-  const unsigned char destroy[] = {0xE8, 0x82, 0xC6, 0x03, 0x00, 0x57}, create[] = {0xE8, 0x23, 0xC3, 0x03, 0x00, 0xEB, 0x02, 0x33, 0xC0, 0xB9, 0x84, 0x13, 0xAB, 0x00}, read[] = {0x8B, 0x11, 0x56, 0xFF, 0x52, 0x04, 0x56};
+  const unsigned char destroy[] = { 0xE8, 0x82, 0xC6, 0x03, 0x00, 0x57 },
+                      create[] = { 0xE8, 0x23, 0xC3, 0x03, 0x00, 0xEB, 0x02, 0x33, 0xC0, 0xB9, 0x84, 0x13, 0xAB, 0x00 },
+                      read[] = { 0x8B, 0x11, 0x56, 0xFF, 0x52, 0x04, 0x56 };
   if (!same(0x006C6099, destroy, sizeof(destroy)) || !same(0x006C60C8, create, sizeof(create)) || !same(0x006C6D18, read, sizeof(read))) return false;
   destroyed = call(0x006C6099, &listSite);
-  const unsigned char argument = 0x56;   // push esi
+  const unsigned char argument = 0x56;  // push esi
   write(0x006C6D18, &argument, 1);
   call(0x006C6D19, &readList);
   return true;
@@ -210,5 +227,5 @@ bool otherScripts() {
   for (auto* n = ogame->infoman->infoList.next; n; n = n->next) ++count;
   return number && std::atoi(number + 18) != count;
 }
-const Part talks{"talks", hook, nullptr, begin, nullptr, end, end};
+const Part talks{ "talks", hook, nullptr, begin, nullptr, end, end };
 }

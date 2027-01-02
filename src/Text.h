@@ -1,7 +1,7 @@
 #pragma once
 #include "Engine.h"
 namespace GOTHIC_ENGINE {
-  void SetText(void* zstring, const char* s, unsigned n);
-  // LF, CR, tab or NUL (binary: only LF and NUL). There has to be one: the search does not end without it
-  const char* FindSpecial(const char* p, bool binary);
+void SetText(void* zstring, const char* s, unsigned n);
+// LF, CR, tab or NUL (binary: only LF and NUL). There has to be one: the search does not end without it
+const char* FindSpecial(const char* p, bool binary);
 }

@@ -30,14 +30,14 @@ using namespace Gothic_II_Addon;
 namespace quickload {
 unsigned skipped;
 namespace {
-const Part* const parts[] = {&fires, &ways, &globals, &talks, &view};
+const Part* const parts[] = { &fires, &ways, &globals, &talks, &view };
 bool working[std::size(parts)];
-bool keeping;   // the load that runs keeps the world
+bool keeping;  // the load that runs keeps the world
 template <class... A> void tell(void (*Part::*what)(A...), A... args) {
   for (size_t i = 0; i < std::size(parts); ++i)
     if (working[i] && !(skipped >> i & 1) && parts[i]->*what) (parts[i]->*what)(args...);
 }
-int mode;   // 0 off, 1 on, 2 on and compared with the snapshot after every load, 3 on with a profile of every load, 4 only the times of the engine's way, 5 the snapshot always fails
+int mode;  // 0 off, 1 on, 2 on and compared with the snapshot after every load, 3 on with a profile of every load, 4 only the times of the engine's way, 5 the snapshot always fails
 
 bool derived(void* type, Word wanted) {
   for (void* c = type; c; c = at<void*>(c, 0x3C))
@@ -49,12 +49,12 @@ constexpr Word Fire = 0x00AB1698, Npc = 0x00AB1E20, MobInter = 0x00AB19A0, Item 
 
 // ---- One archive that is rewound after every object: each object becomes a block of its own.
 // Other objects of the world are written as a reference to their entry, everything else a vob owns goes into its block.
-using blocks::Base;   // numbers below are the private objects of one block, above are entries
+using blocks::Base;  // numbers below are the private objects of one block, above are entries
 struct Writer {
   zCArchiverGeneric* ar = nullptr;
   zCBuffer* buffer = nullptr;
   Word start = 0;
-  int number = -1;   // the object being written, as others refer to it
+  int number = -1;  // the object being written, as others refer to it
   std::vector<char> header;
 
   sparse::Table* table() { return reinterpret_cast<sparse::Table*>(&ar->writeObjectList); }
@@ -84,7 +84,7 @@ struct Writer {
     auto* t = table();
     auto* e = look(t, o);
     if (!e) {
-      const Word slot = sparse::insert(t, o);   // may give the table new entries
+      const Word slot = sparse::insert(t, o);  // may give the table new entries
       e = &t->entries[slot];
     }
     e->object = o;
@@ -115,15 +115,15 @@ struct Writer {
   std::pair<const char*, Word> write(zCObject* o, int entry) {
     rewind();
     number = entry;
-    reinterpret_cast<void(__fastcall*)(void*, const char*, zCObject*)>(0x00524C10)(ar, "", o);   // even though it is known already
-    return {reinterpret_cast<char*>(buffer->buffer) + start, buffer->pos_byte - start};
+    reinterpret_cast<void(__fastcall*)(void*, const char*, zCObject*)>(0x00524C10)(ar, "", o);  // even though it is known already
+    return { reinterpret_cast<char*>(buffer->buffer) + start, buffer->pos_byte - start };
   }
   void drop(zCObject* o) {
     if (ar && look(table(), o)) erase(table(), o);
   }
-  void close() {   // after pause()
+  void close() {  // after pause()
     if (!ar) return;
-    auto* t = table();   // the engine would take the objects out one by one
+    auto* t = table();  // the engine would take the objects out one by one
     t->entries[0].refs = t->filled = 0;
     t->size = 1;
     ar->Close();
@@ -158,7 +158,7 @@ void references(const char* data, Word size, std::vector<int>& out) {
   }
 }
 
-Writer pen;   // open as long as there is a snapshot, so that it knows every object of it
+Writer pen;  // open as long as there is a snapshot, so that it knows every object of it
 
 struct Entry {
   zCVob* vob = nullptr;
@@ -167,74 +167,85 @@ struct Entry {
   Word from = 0, size = 0;  // block in the blob
   bool hidden = false;      // never saved (effects, camera); only its presence is known
   bool npc = false, spot = false;
-  bool renew = false;       // never stays: it may have something of another time that no savegame holds
+  bool renew = false;  // never stays: it may have something of another time that no savegame holds
   zCClassDef* type = nullptr;
-  unsigned long long print = 0;   // of the state that the block holds
+  unsigned long long print = 0;  // of the state that the block holds
 };
 constexpr Word Awake = 0x10C;
-struct Spawn { int npc; zVEC3 pos; float timer; };
+struct Spawn {
+  int npc;
+  zVEC3 pos;
+  float timer;
+};
 
-std::vector<Entry> entries;   // parents come before their children
+std::vector<Entry> entries;  // parents come before their children
 blocks::Bytes& blob = blocks::bytes;
-std::string head;   // of an archive without objects
+std::string head;  // of an archive without objects
 std::vector<Spawn> spawns;
-std::pair<Word, Word> sky, player2;   // sky and cutscene player, blocks in the blob
-int worldId;                          // the block of the world itself
-blocks::Index& known = blocks::known;   // living object -> entry
-std::unordered_map<int, std::vector<int>> links;   // entry -> the entries its block refers to
+std::pair<Word, Word> sky, player2;               // sky and cutscene player, blocks in the blob
+int worldId;                                      // the block of the world itself
+blocks::Index& known = blocks::known;             // living object -> entry
+std::unordered_map<int, std::vector<int>> links;  // entry -> the entries its block refers to
 oCWorld* home;
-const void* homeNet;   // its way net: a new game keeps the world and its name, but not this
-auto& homeFile = *new zSTRING;   // the same object may hold another map later
+const void* homeNet;            // its way net: a new game keeps the world and its name, but not this
+auto& homeFile = *new zSTRING;  // the same object may hold another map later
 int slot = -1;
 bool saving, armed;
-double began;   // of the load
+double began;  // of the load
 int loadingSlot = -1;
 
 // ---- What changes often and is plain data goes back into the living object. The bytes are compared again afterwards.
-constexpr Word StateFields[] = {0x94, 0x98, 0x9C, 0xAC, 0xB0, 0xB4, 0xB8, 0xBC, 0xC0};
-constexpr Word BodyFields[] = {0x7C, 0x80, 0x88, 0x9C, 0xA0, 0x14C, 0x150, 0x154, 0x158, 0x15C, 0x160};   // of oCAniCtrl_Human, the ones it archives
-constexpr Word Ai = 0xC0, Events = 0xFC, Collision = 0x11C, Floor = 0xC0;   // Floor: floorY, waterY and ceilY of the collision object
-constexpr Word ScriptFields[] = {0x20C, 0x210, 0x214, 0x218, 0x21C, 0x220, 0x224, 0x228, 0x22C, 0x254, 0x258, 0x25C, 0x280, 0x284, 0x43C};   // damage, its type, voice, pitch, mass, senses, their range, noFocus
-struct Instance {   // what the script of a character gives it and no savegame holds
-  zSTRING texts[7];     // name, slot, effect
+constexpr Word StateFields[] = { 0x94, 0x98, 0x9C, 0xAC, 0xB0, 0xB4, 0xB8, 0xBC, 0xC0 };
+constexpr Word BodyFields[] = { 0x7C, 0x80, 0x88, 0x9C, 0xA0, 0x14C, 0x150, 0x154, 0x158, 0x15C, 0x160 };  // of oCAniCtrl_Human, the ones it archives
+constexpr Word Ai = 0xC0, Events = 0xFC, Collision = 0x11C, Floor = 0xC0;  // Floor: floorY, waterY and ceilY of the collision object
+constexpr Word ScriptFields[] = {
+  0x20C, 0x210, 0x214, 0x218, 0x21C, 0x220, 0x224, 0x228, 0x22C, 0x254, 0x258, 0x25C, 0x280, 0x284, 0x43C
+};  // damage, its type, voice, pitch, mass, senses, their range, noFocus
+struct Instance {    // what the script of a character gives it and no savegame holds
+  zSTRING texts[7];  // name, slot, effect
   int plain[std::size(ScriptFields)];
   float alpha;
   bool faded;
-  unsigned long long looks;   // body and head: only the engine can give them back
+  unsigned long long looks;  // body and head: only the engine can give them back
 };
 unsigned long long looks(oCNpc* npc);
-struct Moves { int body[std::size(BodyFields)], floor[3]; };   // a load makes them anew, see blocks::movedOnly()
-struct Asleep {   // daily routine, place and controls of a character that is not in the tree
+struct Moves {
+  int body[std::size(BodyFields)], floor[3];
+};  // a load makes them anew, see blocks::movedOnly()
+struct Asleep {  // daily routine, place and controls of a character that is not in the tree
   Moves moves;
-  int cleared, active;   // of its event manager
+  int cleared, active;  // of its event manager
   zSTRING point;
   zMAT4 where;
   zTBBox3D box;
   zTBSphere3D sphere;
   TNpcAIState now, next;
-  int plain[9];   // oCNpc_States from lastAIState to aiStatePosition, without the pointers
+  int plain[9];  // oCNpc_States from lastAIState to aiStatePosition, without the pointers
   zVEC3 place;
   int changes;
   oCRtnEntry *before, *current;
   Instance as;
-  bool moved;           // scripts gave it another daily routine
-  bool other = false;   // of another savegame: only its block tells, see set()
+  bool moved;          // scripts gave it another daily routine
+  bool other = false;  // of another savegame: only its block tells, see set()
 };
-struct Lock { int flags; zSTRING key, code; };
+struct Lock {
+  int flags;
+  zSTRING key, code;
+};
 // Never destroyed: the engine's memory is gone before this library is.
 auto& sleepers = *new std::unordered_map<int, Asleep>;
 auto& expected = *new std::unordered_map<int, std::string>;   // see compareExpected()
-auto& originals = *new std::unordered_map<int, std::string>;   // of the blocks that remake() changed, as they are in the file
-auto& orders = *new std::unordered_map<int, std::string>;      // see keepOrder()
+auto& originals = *new std::unordered_map<int, std::string>;  // of the blocks that remake() changed, as they are in the file
+auto& orders = *new std::unordered_map<int, std::string>;     // see keepOrder()
 auto& locks = *new std::unordered_map<int, Lock>;
-std::unordered_map<int, zCOLOR> flames;   // lights that flicker; GD3D11 bakes them all again when one of them is a new object
-auto& frames = *new std::unordered_map<int, std::vector<zTBBox3D>>;   // of the keys of a camera after a load, see keepFrames()
+std::unordered_map<int, zCOLOR> flames;                              // lights that flicker; GD3D11 bakes them all again when one of them is a new object
+auto& frames = *new std::unordered_map<int, std::vector<zTBBox3D>>;  // of the keys of a camera after a load, see keepFrames()
 constexpr Word Lockable = 0x234;
 
 // The camera of the last talk stays in the world. A load gives its keys other places, and only the engine knows which.
 bool ofTalk(zCVob* vob) { return is(vob, Camera) && !std::strncmp(vob->GetObjectName().ToChar(), "DIALOGCAM", 9); }
 template <class F> void eachKey(zCVob* camera, F f) {
-  for (Word list : {0x17C, 0x188}) {   // zCCSCamera::posKeys, targetKeys
+  for (Word list : { 0x17C, 0x188 }) {  // zCCSCamera::posKeys, targetKeys
     auto& keys = at<zCArray<zCVob*>>(camera, list);
     for (int i = 0; i < keys.GetNum(); ++i) f(keys[i]);
   }
@@ -246,7 +257,8 @@ bool keysMoved(zCVob* vob) {
   eachKey(vob, [&](zCVob* key) {
     const zMAT4* place = &at<zMAT4>(key, 0x150);
     zMAT4 beside;
-    if (at(vob, 0x124) == 1) place = reinterpret_cast<const zMAT4*(__cdecl*)(zMAT4*, const zMAT4*, const zMAT4*)>(0x00478210)(&beside, &vob->trafoObjToWorld, place);
+    if (at(vob, 0x124) == 1)
+      place = reinterpret_cast<const zMAT4*(__cdecl*)(zMAT4*, const zMAT4*, const zMAT4*)>(0x00478210)(&beside, &vob->trafoObjToWorld, place);
     moved |= std::memcmp(place, &key->trafoObjToWorld, sizeof(zMAT4)) != 0;
   });
   return moved;
@@ -261,23 +273,26 @@ void keepFrames(int i, zCVob* vob) {
 void putFrames(int i, zCVob* vob) {
   const auto kept = frames.find(i);
   size_t k = 0;
-  if (kept != frames.end()) eachKey(vob, [&](zCVob* key) { if (k < kept->second.size()) key->bbox3D = kept->second[k++]; });
+  if (kept != frames.end())
+    eachKey(vob, [&](zCVob* key) {
+      if (k < kept->second.size()) key->bbox3D = kept->second[k++];
+    });
 }
 
 // What a loaded character does not have yet: the way it is on, whom its state is about, and what it heard last.
 void clearState(oCNpc* npc) {
   if (npc->state.rtnRoute) delete npc->state.rtnRoute;
   npc->state.rtnRoute = nullptr;
-  npc->SetRoute(nullptr);   // of a walk after the save
-  npc->soundVob = nullptr;  // not counted, like the two of its last fight, so they may be gone with this load
-  if (void* ai = at<void*>(npc, Ai)) at(ai, 0x134) = at(ai, 0x1C4) = 0;   // oCAniCtrl_Human::stopTurnVob, hitTarget
-  npc->state.ClearParserReferences();   // they are counted: without it the hero of the game before the load would never go
+  npc->SetRoute(nullptr);                                                // of a walk after the save
+  npc->soundVob = nullptr;                                               // not counted, like the two of its last fight, so they may be gone with this load
+  if (void* ai = at<void*>(npc, Ai)) at(ai, 0x134) = at(ai, 0x1C4) = 0;  // oCAniCtrl_Human::stopTurnVob, hitTarget
+  npc->state.ClearParserReferences();                                    // they are counted: without it the hero of the game before the load would never go
 }
 
 // The daily routine that the script instance of a character begins with.
 int firstRoutine(oCNpc* npc) {
   static const int field = parser->GetIndex(zSTRING("C_NPC.DAILY_ROUTINE"));
-  static std::unordered_map<int, int> known;   // the scripts stay the same
+  static std::unordered_map<int, int> known;  // the scripts stay the same
   const auto [entry, added] = known.try_emplace(npc->GetInstance(), 0);
   zCPar_Symbol* instance = parser->GetSymbol(npc->GetInstance());
   if (!added || field < 0 || !instance || instance->type != zPAR_TYPE_INSTANCE) return entry->second;
@@ -289,7 +304,7 @@ int firstRoutine(oCNpc* npc) {
     ours = false;
     if (what < 61 || (what > 69 && what < 75) || (what > 76 && what < 80)) continue;
     const int value = *reinterpret_cast<const int*>(code);
-    code += what == 245 ? 5 : 4;   // an array has its index behind it
+    code += what == 245 ? 5 : 4;  // an array has its index behind it
     if (what == zPAR_TOK_PUSHINT) number = value;
     ours = what == zPAR_TOK_PUSHVAR && value == field;
   }
@@ -306,7 +321,7 @@ void keepInstance(oCNpc* npc, Instance& a) {
   a.looks = looks(npc);
 }
 void putInstance(oCNpc* npc, const Instance& a) {
-  if (npc->spawnPoint.Length()) npc->spawnPoint = "";   // a savegame forgets it, only a new spawn sets it
+  if (npc->spawnPoint.Length()) npc->spawnPoint = "";  // a savegame forgets it, only a new spawn sets it
   for (int i = 0; i < 7; ++i)
     if (zSTRING& now = textOf(npc, i); std::strcmp(now.ToChar(), chars(a.texts[i]))) now = a.texts[i];
   for (size_t i = 0; i < std::size(ScriptFields); ++i) at<int>(npc, ScriptFields[i]) = a.plain[i];
@@ -351,7 +366,7 @@ void keepPlain(int entry, zCVob* vob, bool asleep) {
     const int first = firstRoutine(npc);
     a.moved = first > 0 && npc->daily_routine > 0 && npc->daily_routine != first;
   } else if (is(vob, MobInter)) {
-    if (auto* mob = zDYNAMIC_CAST<oCMobLockable>(vob)) locks[entry] = {at<int>(mob, Lockable), mob->keyInstance, mob->pickLockStr};
+    if (auto* mob = zDYNAMIC_CAST<oCMobLockable>(vob)) locks[entry] = { at<int>(mob, Lockable), mob->keyInstance, mob->pickLockStr };
   } else if (vob->type == zVOB_TYPE_LIGHT) {
     const auto& light = static_cast<zCVobLight*>(vob)->lightData;
     if (light.colorAniList.GetNum()) flames[entry] = light.lightColor;
@@ -388,7 +403,7 @@ bool putBack(int entry, zCVob* vob, const Routines& living) {
     npc->state.curState = a.now;
     npc->state.nextState = a.next;
     plainParts(npc, a, [](void* there, void* here, Word size) { std::memcpy(there, here, size); });
-    if (npc->eventManager) virt(npc->eventManager, 0x44, a.active);   // SetActive: the engine has a list of the active ones
+    if (npc->eventManager) virt(npc->eventManager, 0x44, a.active);  // SetActive: the engine has a list of the active ones
     npc->wpname = a.point;
     npc->state.aiStatePosition = a.place;
     npc->state.rntChangeCount = a.changes;
@@ -400,7 +415,7 @@ bool putBack(int entry, zCVob* vob, const Routines& living) {
   if (e.parent == -2) return false;
   // A load measures the frame again from the visual, so a saved one is only a passing state of its animation.
   if (vob->visual) std::memcpy(&vob->bbox3D, frame(e), sizeof(zTBBox3D));
-  if ((at<unsigned char>(vob, Awake) & 3) != e.awake) virt(vob, 0x3C, int(e.awake));   // SetSleepingMode, as zCVob::Unarchive
+  if ((at<unsigned char>(vob, Awake) & 3) != e.awake) virt(vob, 0x3C, int(e.awake));  // SetSleepingMode, as zCVob::Unarchive
   if (const auto found = locks.find(entry); found != locks.end()) {
     auto* mob = static_cast<oCMobLockable*>(vob);
     at<int>(mob, Lockable) = found->second.flags;
@@ -420,7 +435,9 @@ std::vector<zCObject*> meshes;
 std::vector<zCModelPrototype*> prototypes;
 void hold(zCVob* vob) {
   if (!vob->visual) return;
-  const auto keep = [](zCObject* o) { if (o) ++o->refCtr, meshes.push_back(o); };
+  const auto keep = [](zCObject* o) {
+    if (o) ++o->refCtr, meshes.push_back(o);
+  };
   if (auto* model = zDYNAMIC_CAST<zCModel>(vob->visual)) {
     for (int i = 0; i < model->modelProtoList.GetNum(); ++i) ++model->modelProtoList[i]->refCtr, prototypes.push_back(model->modelProtoList[i]);
     for (int i = 0; i < model->meshLibList.GetNum(); ++i) keep(model->meshLibList[i]->meshLib);
@@ -454,8 +471,8 @@ void drop() {
   slot = -1;
 }
 void forget() {
-  writing::join();   // it still reads the blocks
-  tell(&Part::forget);   // also when a snapshot failed: a part may still hold something of the one before
+  writing::join();      // it still reads the blocks
+  tell(&Part::forget);  // also when a snapshot failed: a part may still hold something of the one before
   drop();
 }
 
@@ -475,45 +492,51 @@ class Print {
     a = (_rotl(a, 5) ^ w) * 0x9E3779B1;
     b = (_rotl(b, 13) + w) * 0xC2B2AE35;
   }
-  void plain(void* o, Word from, Word to) { for (; from < to; from += 4) add(at(o, from)); }
-  void plain(void* o, std::initializer_list<Word> fields) { for (Word field : fields) add(at(o, field)); }
+  void plain(void* o, Word from, Word to) {
+    for (; from < to; from += 4) add(at(o, from));
+  }
+  void plain(void* o, std::initializer_list<Word> fields) {
+    for (Word field : fields) add(at(o, field));
+  }
   void text(void* o, Word field) {
     const char* from = at<const char*>(o, field + 8);
     const Word size = at(o, field + 12);
     add(size);
     for (Word i = 0, w = 0; i < size; i += 4, w = 0) std::memcpy(&w, from + i, (std::min)(4u, size - i)), add(w);
   }
-  void texts(void* o, std::initializer_list<Word> fields) { for (Word field : fields) text(o, field); }
+  void texts(void* o, std::initializer_list<Word> fields) {
+    for (Word field : fields) text(o, field);
+  }
   void overlays(oCNpc* npc) {
     add(at(npc, 0x930));
     for (int i = 0; i < at<int>(npc, 0x930); ++i) text(at<char*>(npc, 0x928) + 0x14 * i, 0);
   }
-  void array(void* o, Word field, Word each = 4) {   // zCArray of plain things
+  void array(void* o, Word field, Word each = 4) {  // zCArray of plain things
     add(at(o, field + 8));
     if (at<int>(o, field + 8) > 0) plain(at<void*>(o, field), 0, at(o, field + 8) * each);
   }
 
   void visual(void* v) {
     const bool decal = archive(v) == 0x00556D70;
-    if (!decal && archive(v) != 0x00401ED0) sure = false;   // the second one writes nothing
-    const Word name = at(at<void*>(v, 0), 0x20);   // GetVisualName
+    if (!decal && archive(v) != 0x00401ED0) sure = false;  // the second one writes nothing
+    const Word name = at(at<void*>(v, 0), 0x20);           // GetVisualName
     add(name);
-    if (name == 0x005C7130) text(v, 0x10);                             // zCProgMeshProto
-    else if (name == 0x005ADD30) text(at<void*>(v, 0x54), 0x268);      // zCParticleFX, its emitter
-    else if (name == 0x005A6290) text(at<void*>(v, 0x34), 0xC);        // zCMorphMesh
-    else if (name == 0x0057DF60) add(at(v, 0x6C)), add(at<int>(v, 0x6C) > 0 ? at(at<void*>(v, 0x64), 0) : 0);   // zCModel, its first prototype
+    if (name == 0x005C7130) text(v, 0x10);                                                                     // zCProgMeshProto
+    else if (name == 0x005ADD30) text(at<void*>(v, 0x54), 0x268);                                              // zCParticleFX, its emitter
+    else if (name == 0x005A6290) text(at<void*>(v, 0x34), 0xC);                                                // zCMorphMesh
+    else if (name == 0x0057DF60) add(at(v, 0x6C)), add(at<int>(v, 0x6C) > 0 ? at(at<void*>(v, 0x64), 0) : 0);  // zCModel, its first prototype
     else if (decal) {
       void* material = at<void*>(v, 0x34);
       plain(v, 0x38, 0x50);
-      plain(material, {0x38, 0x54});
+      plain(material, { 0x38, 0x54 });
       add(at<char>(material, 0x74));
       if (void* texture = at<void*>(material, 0x34)) text(texture, 0x10);
     } else sure = false;
   }
-  void base(zCVob* vob) {   // zCVob::Archive
+  void base(zCVob* vob) {  // zCVob::Archive
     add(at(vob, 0));
-    plain(vob, 0x3C, 0x6C);   // place
-    plain(vob, 0x7C, 0x94);   // frame
+    plain(vob, 0x3C, 0x6C);  // place
+    plain(vob, 0x7C, 0x94);  // frame
     plain(vob, 0xD0, 0xE0);
     const Word flags = at(vob, 0x104);
     add(flags & 0x3F9);
@@ -529,58 +552,58 @@ class Print {
     if (flags & 8) {
       void* body = at<void*>(vob, 0xE0);
       if (!body) return void(sure = false);
-      plain(body, {0xBC, 0xC0, 0xC4, 0xEC, 0xF0, 0xF4, 0xF8});
+      plain(body, { 0xBC, 0xC0, 0xC4, 0xEC, 0xF0, 0xF4, 0xF8 });
       add(at(body, 0x100) & 5);
     }
-    if (at<float>(vob, 0x100) < 3.4e38f) sure = false;   // written as the time that is left
+    if (at<float>(vob, 0x100) < 3.4e38f) sure = false;  // written as the time that is left
   }
   void item(void* o) {
     auto* item = static_cast<oCItem*>(o);
     if (archive(item) != 0x00713D70 || at<void*>(item, Ai)) return void(sure = false);
     base(item);
-    plain(item, {0x32C, 0x158, 0x330});
-    if (item->globalVobTreeNode) add(Word(item));   // then others write only its number
+    plain(item, { 0x32C, 0x158, 0x330 });
+    if (item->globalVobTreeNode) add(Word(item));  // then others write only its number
   }
   void trigger(zCVob* vob) {
-    texts(vob, {0x120, 0x138});
-    plain(vob, {0x134, 0x14C, 0x150, 0x154, 0x158, 0x164});
-    if (at(vob, 0x160) || at<float>(vob, 0x15C) > *reinterpret_cast<float*>(0x0099B3DC)) sure = false;   // waits for its next turn
+    texts(vob, { 0x120, 0x138 });
+    plain(vob, { 0x134, 0x14C, 0x150, 0x154, 0x158, 0x164 });
+    if (at(vob, 0x160) || at<float>(vob, 0x15C) > *reinterpret_cast<float*>(0x0099B3DC)) sure = false;  // waits for its next turn
   }
   void mob(zCVob* vob) {
-    texts(vob, {0x120, 0x138, 0x14C, 0x160});
+    texts(vob, { 0x120, 0x138, 0x14C, 0x160 });
     add(at(vob, 0x134));
   }
   void mobInter(zCVob* vob) {
     mob(vob);
-    texts(vob, {0x190, 0x1A4, 0x1CC, 0x1E0});
-    plain(vob, {0x1F8, 0x200});
+    texts(vob, { 0x190, 0x1A4, 0x1CC, 0x1E0 });
+    plain(vob, { 0x1F8, 0x200 });
   }
   void lockable(zCVob* vob) {
     mobInter(vob);
-    texts(vob, {0x238, 0x24C});
+    texts(vob, { 0x238, 0x24C });
     add(at(vob, Lockable));
   }
   void npc(oCNpc* npc) {
     plain(npc, 0x1B0, 0x254);
-    plain(npc, {0x260, 0x264, 0x27C, 0x42C, 0x430, 0x434, 0x438, 0x574, 0x75C, 0x768, 0x770, 0x7E4, 0x7E8});
+    plain(npc, { 0x260, 0x264, 0x27C, 0x42C, 0x430, 0x434, 0x438, 0x574, 0x75C, 0x768, 0x770, 0x7E4, 0x7E8 });
     plain(npc, 0x288, 0x418);
     plain(npc, 0x7B0, 0x7C4);
     add(at<char>(npc, 0x766));
     text(npc, 0x418);
     overlays(npc);
     add(at(npc, 0x570));
-    for (int i = 0; i < at<int>(npc, 0x570); ++i) {   // talents, some have none
+    for (int i = 0; i < at<int>(npc, 0x570); ++i) {  // talents, some have none
       void* talent = at<void**>(npc, 0x568)[i];
       add(talent != nullptr);
       if (talent) plain(talent, 0x24, 0x30);
     }
     const void* enemy = at<void*>(npc, 0x498);
-    if ((enemy && enemy != oCNpc::player) || at(npc, 0x954 + 8) || at(npc, 0x960) || at(npc, 0x968)) sure = false;   // enemy, news, carried and used object
+    if ((enemy && enemy != oCNpc::player) || at(npc, 0x954 + 8) || at(npc, 0x960) || at(npc, 0x968)) sure = false;  // enemy, news, carried and used object
 
-    text(npc, 0x668 + 0xB4);   // what is packed of the inventory, then what is not
+    text(npc, 0x668 + 0xB4);  // what is packed of the inventory, then what is not
     for (void* node = at<void*>(npc, 0x668 + 0xB0); node; node = at<void*>(node, 8)) {
       void* o = at<void*>(node, 4);
-      if (!o || (at(o, 0x154) == 0x200 && at(npc, 0x914))) return void(sure = false);   // a rune has a key in the spell book
+      if (!o || (at(o, 0x154) == 0x200 && at(npc, 0x914))) return void(sure = false);  // a rune has a key in the spell book
       add(1);
       item(o);
     }
@@ -589,16 +612,16 @@ class Print {
       void* slot = at<void**>(npc, 0x9B0)[i];
       void* o = at<void*>(slot, 0x30);
       text(slot, 0);
-      plain(slot, {0x14, 0x18, 0x30});
+      plain(slot, { 0x14, 0x18, 0x30 });
       if (o) item(o);
     }
 
     void* state = &npc->state;
-    texts(state, {0x38, 0x74});
-    plain(state, {0x34, 0x50, 0x54, 0x70, 0x94, 0x98, 0x9C});
+    texts(state, { 0x38, 0x74 });
+    plain(state, { 0x34, 0x50, 0x54, 0x70, 0x94, 0x98, 0x9C });
     plain(state, 0x8C, 0x94);
     plain(state, 0xAC, 0xD0);
-    if (at<int>(state, 0xB0) > 0) sure = false;   // writes its daily routine as well
+    if (at<int>(state, 0xB0) > 0) sure = false;  // writes its daily routine as well
 
     if (void* ai = at<void*>(npc, Ai)) {
       if (archive(ai) != 0x006B7270 && archive(ai) != 0x0069DCC0) return void(sure = false);
@@ -606,7 +629,7 @@ class Print {
       plain(ai, 0x14C, 0x164);
       void* owner = at<void*>(ai, 0x64);
       if (void* solid = owner ? at<void*>(owner, Collision) : nullptr) {
-        plain(ai, {0x7C, 0x80, 0x88, 0x9C, 0xA0});
+        plain(ai, { 0x7C, 0x80, 0x88, 0x9C, 0xA0 });
         plain(solid, Floor, Floor + 12);
       }
     }
@@ -621,56 +644,56 @@ public:
     if (how != 0x00746470 && at<void*>(vob, Ai)) return 0;
     base(vob);
     switch (how) {
-    case 0x005FF140: break;
-    case 0x00746470: npc(static_cast<oCNpc*>(vob)); break;
-    case 0x00713D70: item(vob); break;
-    case 0x006090B0:   // zCVobLight
-      text(vob, 0x174);
-      plain(vob, {0x138, 0x13C, 0x140, 0x14C, 0x154, 0x15C, 0x160});
-      add(at(vob, 0x164) & 0xFFFFFF);
-      array(vob, 0x120);
-      array(vob, 0x12C);
-      break;
-    case 0x004BE100: plain(vob, 0x120, 0x190); break;   // zCCamTrj_KeyFrame
-    case 0x004BF9A0:   // zCCSCamera
-      plain(vob, 0x120, 0x148);
-      text(vob, 0x148);
-      plain(vob, {0x15C, 0x160, 0x164, 0x194, 0x1AC, 0x1B0, 0x1D4});
-      array(vob, 0x17C);
-      array(vob, 0x188);
-      break;
-    case 0x0063E3D0:   // zCVobSound
-      text(vob, 0x124);
-      plain(vob, {0x138, 0x13C, 0x140, 0x144, 0x148, 0x14C, 0x150});
-      break;
-    case 0x0071C560: mob(vob); break;
-    case 0x00722310: mobInter(vob); break;
-    case 0x007253B0: lockable(vob); break;
-    case 0x00722C60: mobInter(vob), texts(vob, {0x234, 0x248}); break;   // oCMobFire
-    case 0x00726680:   // oCMobContainer
-      lockable(vob);
-      text(vob, 0x260);
-      for (void* node = at<void*>(vob, 0x280); node; node = at<void*>(node, 8)) {
-        if (!at<void*>(node, 4)) return 0;
-        add(1);
-        item(at<void*>(node, 4));
-      }
-      break;
-    case 0x006107E0: trigger(vob); break;
-    case 0x006137E0:   // zCMover
-      trigger(vob);
-      plain(vob, 0x174, 0x1A0);
-      plain(vob, {0x1AC, 0x1B0, 0x1B4, 0x1B8, 0x1C0, 0x1C8, 0x1CC});
-      texts(vob, {0x1D0, 0x1E4, 0x1F8, 0x20C, 0x220, 0x234, 0x248, 0x25C});
-      array(vob, 0x168, 0x1C);
-      break;
-    default: return 0;
+      case 0x005FF140: break;
+      case 0x00746470: npc(static_cast<oCNpc*>(vob)); break;
+      case 0x00713D70: item(vob); break;
+      case 0x006090B0:  // zCVobLight
+        text(vob, 0x174);
+        plain(vob, { 0x138, 0x13C, 0x140, 0x14C, 0x154, 0x15C, 0x160 });
+        add(at(vob, 0x164) & 0xFFFFFF);
+        array(vob, 0x120);
+        array(vob, 0x12C);
+        break;
+      case 0x004BE100: plain(vob, 0x120, 0x190); break;  // zCCamTrj_KeyFrame
+      case 0x004BF9A0:                                   // zCCSCamera
+        plain(vob, 0x120, 0x148);
+        text(vob, 0x148);
+        plain(vob, { 0x15C, 0x160, 0x164, 0x194, 0x1AC, 0x1B0, 0x1D4 });
+        array(vob, 0x17C);
+        array(vob, 0x188);
+        break;
+      case 0x0063E3D0:  // zCVobSound
+        text(vob, 0x124);
+        plain(vob, { 0x138, 0x13C, 0x140, 0x144, 0x148, 0x14C, 0x150 });
+        break;
+      case 0x0071C560: mob(vob); break;
+      case 0x00722310: mobInter(vob); break;
+      case 0x007253B0: lockable(vob); break;
+      case 0x00722C60: mobInter(vob), texts(vob, { 0x234, 0x248 }); break;  // oCMobFire
+      case 0x00726680:                                                      // oCMobContainer
+        lockable(vob);
+        text(vob, 0x260);
+        for (void* node = at<void*>(vob, 0x280); node; node = at<void*>(node, 8)) {
+          if (!at<void*>(node, 4)) return 0;
+          add(1);
+          item(at<void*>(node, 4));
+        }
+        break;
+      case 0x006107E0: trigger(vob); break;
+      case 0x006137E0:  // zCMover
+        trigger(vob);
+        plain(vob, 0x174, 0x1A0);
+        plain(vob, { 0x1AC, 0x1B0, 0x1B4, 0x1B8, 0x1C0, 0x1C8, 0x1CC });
+        texts(vob, { 0x1D0, 0x1E4, 0x1F8, 0x20C, 0x220, 0x234, 0x248, 0x25C });
+        array(vob, 0x168, 0x1C);
+        break;
+      default: return 0;
     }
     return sure ? number() | 1 : 0;
   }
   unsigned long long looks(oCNpc* npc) {
-    for (zSTRING* name : {&npc->mds_name, &npc->body_visualName, &npc->head_visualName}) text(name, 0);
-    for (int which : {int(npc->body_TexVarNr), int(npc->body_TexColorNr), int(npc->head_TexVarNr), int(npc->teeth_TexVarNr)}) add(which);
+    for (zSTRING* name : { &npc->mds_name, &npc->body_visualName, &npc->head_visualName }) text(name, 0);
+    for (int which : { int(npc->body_TexVarNr), int(npc->body_TexColorNr), int(npc->head_TexVarNr), int(npc->teeth_TexVarNr) }) add(which);
     return number();
   }
   // What the engine takes from the script of the instance with every load.
@@ -678,23 +701,28 @@ public:
     for (int i = 0; i < 7; ++i) text(&textOf(npc, i), 0);
     for (Word field : ScriptFields) add(at(npc, field));
     add(at(&npc->visualAlpha, 0)), add(npc->visualAlphaEnabled);
-    overlays(npc);   // in the archive as well, but a load adds those of the script to them: 0x747542
+    overlays(npc);  // in the archive as well, but a load adds those of the script to them: 0x747542
     return looks(npc);
   }
-  unsigned long long worn(oCNpc* npc) { overlays(npc); return number(); }
+  unsigned long long worn(oCNpc* npc) {
+    overlays(npc);
+    return number();
+  }
   // And everything else that no savegame holds and that a load sets anew.
   unsigned long long unsaved(oCNpc* npc) {
-    plain(npc, {0x444, 0x448, 0x44C, 0x450, 0x47C, 0x480, 0x484, 0x488, 0x48C, 0x490, 0x49C});                       // blood, hits, flags
-    add(at(npc, 0x75C) & 0x3FFFFFFF), plain(npc, {0x760, 0x764}), add(at(npc, 0x768) & 0xFFFF);                      // true guild, drunk, mad
-    plain(npc, {0x7CC, 0x7D0, 0x7D4, 0x7D8, 0x7DC, 0x7F0, 0x904, 0x908, 0x90C, 0x910, 0x920, 0x924});                // breath, fire, perception, falls
-    plain(npc, 0x938, 0x954), plain(npc, 0x96C, 0x97C), plain(npc, {0x988, 0x9D4, 0x9D8, 0x9DC, 0x9E4});             // spells, talks, items in use, ranges
+    plain(npc, { 0x444, 0x448, 0x44C, 0x450, 0x47C, 0x480, 0x484, 0x488, 0x48C, 0x490, 0x49C });            // blood, hits, flags
+    add(at(npc, 0x75C) & 0x3FFFFFFF), plain(npc, { 0x760, 0x764 }), add(at(npc, 0x768) & 0xFFFF);           // true guild, drunk, mad
+    plain(npc, { 0x7CC, 0x7D0, 0x7D4, 0x7D8, 0x7DC, 0x7F0, 0x904, 0x908, 0x90C, 0x910, 0x920, 0x924 });     // breath, fire, perception, falls
+    plain(npc, 0x938, 0x954), plain(npc, 0x96C, 0x97C), plain(npc, { 0x988, 0x9D4, 0x9D8, 0x9DC, 0x9E4 });  // spells, talks, items in use, ranges
     return script(npc);
   }
   // Somebody else at the start of one of these functions may write more than they do.
   static bool allowed() {
-    for (Word f : {0x005FE9D0u, 0x005FF140u, 0x005B6930u, 0x00746470u, 0x0076EE70u, 0x0070D210u, 0x00710040u, 0x0072A140u, 0x0072C7B0u, 0x00713D70u, 0x006090B0u, 0x00609A90u, 0x004BE100u, 0x004BF9A0u, 0x0063E3D0u, 0x0071C560u, 0x00722310u,
-            0x007253B0u, 0x00722C60u, 0x00726680u, 0x006107E0u, 0x006137E0u, 0x00787F00u, 0x00511E60u, 0x006B7270u, 0x0069DCC0u, 0x00556D70u})
-      if (const auto first = *reinterpret_cast<unsigned char*>(f); first == 0xE9 || first == 0xE8 || first == 0xEB || (first == 0xFF && reinterpret_cast<unsigned char*>(f)[1] == 0x25)) {
+    for (Word f : { 0x005FE9D0u, 0x005FF140u, 0x005B6930u, 0x00746470u, 0x0076EE70u, 0x0070D210u, 0x00710040u, 0x0072A140u, 0x0072C7B0u,
+                    0x00713D70u, 0x006090B0u, 0x00609A90u, 0x004BE100u, 0x004BF9A0u, 0x0063E3D0u, 0x0071C560u, 0x00722310u, 0x007253B0u,
+                    0x00722C60u, 0x00726680u, 0x006107E0u, 0x006137E0u, 0x00787F00u, 0x00511E60u, 0x006B7270u, 0x0069DCC0u, 0x00556D70u })
+      if (const auto first = *reinterpret_cast<unsigned char*>(f);
+          first == 0xE9 || first == 0xE8 || first == 0xEB || (first == 0xFF && reinterpret_cast<unsigned char*>(f)[1] == 0x25)) {
         log("  %06X was changed by somebody, so every object is compared byte by byte", f);
         return false;
       }
@@ -707,17 +735,25 @@ unsigned long long looks(oCNpc* npc) { return Print().looks(npc); }
 
 // Every character right after the engine or restore() has read it. Whoever was awake since then may hold more that nobody has looked at.
 // armed: this reading gave a model to what it holds in its hand, and since then nobody has saved it.
-struct AsRead { unsigned long long script, unsaved, overlays; bool awake, armed; zTBSphere3D sphere; Moves moves; };
+struct AsRead {
+  unsigned long long script, unsaved, overlays;
+  bool awake, armed;
+  zTBSphere3D sphere;
+  Moves moves;
+};
 auto& asRead = *new std::unordered_map<void*, AsRead>;
-constexpr Word Active = 0x40000000, Flags = 0x158;   // of an item
+constexpr Word Active = 0x40000000, Flags = 0x158;  // of an item
 bool inInventory(oCNpc* npc, void* item) {
-  for (void* node = at<void*>(npc, 0x668 + 0xB0); node; node = at<void*>(node, 8)) if (at<void*>(node, 4) == item) return true;
+  for (void* node = at<void*>(npc, 0x668 + 0xB0); node; node = at<void*>(node, 8))
+    if (at<void*>(node, 4) == item) return true;
   return false;
 }
 // What is worn is in the inventory as well and gets its model there. Without ACTIVE it would be packed and freed, so it never comes here.
 template <class F> void inHands(oCNpc* npc, F f) {
   for (int i = 0; i < npc->invSlot.GetNum(); ++i)
-    if (auto* slot = npc->invSlot[i]; slot->inInventory && slot->vob && slot->vob->visual && is(slot->vob, Item) && at(slot->vob, Flags) & Active && !inInventory(npc, slot->vob)) f(slot->vob);
+    if (auto* slot = npc->invSlot[i];
+        slot->inInventory && slot->vob && slot->vob->visual && is(slot->vob, Item) && at(slot->vob, Flags) & Active && !inInventory(npc, slot->vob))
+      f(slot->vob);
 }
 AsRead& seen(oCNpc* npc) {
   const auto [found, first] = asRead.try_emplace(npc);
@@ -726,34 +762,41 @@ AsRead& seen(oCNpc* npc) {
 }
 void learn(oCNpc* npc, bool awake) {
   AsRead& was = seen(npc);
-  was.script = Print().script(npc), was.unsaved = Print().unsaved(npc), was.overlays = Print().worn(npc), was.awake = awake, was.sphere = npc->bsphere3D, was.moves = movesOf(npc);
+  was.script = Print().script(npc), was.unsaved = Print().unsaved(npc), was.overlays = Print().worn(npc), was.awake = awake, was.sphere = npc->bsphere3D,
+  was.moves = movesOf(npc);
 }
 // oCNpc::Unarchive 0x7482DA gives a weapon in a hand its model only as long as it is not ACTIVE, and makes it ACTIVE. A sound starts only if it was
 // running. Written like that right after a load, the next one would give neither. As long as this lives, both are as in the savegame.
 class AsInFile {
   std::vector<std::pair<void*, Word>> changed;
-  void flip(void* place, Word bits) { at(place, 0) ^= bits, changed.push_back({place, bits}); }
+  void flip(void* place, Word bits) { at(place, 0) ^= bits, changed.push_back({ place, bits }); }
 public:
   AsInFile() {
     for (auto& [npc, was] : asRead)
       if (was.armed) inHands(static_cast<oCNpc*>(npc), [&](void* item) { flip(&at(item, Flags), Active); });
   }
-  void sound(zCVob* vob) { if (vob->type == zVOB_TYPE_SOUND && (at(vob, 0x140) & 0x42) == 0x40) flip(&at(vob, 0x140), 2); }   // soundAutoStart, soundIsRunning
-  ~AsInFile() { for (auto [place, bits] : changed) at(place, 0) ^= bits; }
+  void sound(zCVob* vob) {
+    if (vob->type == zVOB_TYPE_SOUND && (at(vob, 0x140) & 0x42) == 0x40) flip(&at(vob, 0x140), 2);
+  }  // soundAutoStart, soundIsRunning
+  ~AsInFile() {
+    for (auto [place, bits] : changed) at(place, 0) ^= bits;
+  }
   AsInFile(const AsInFile&) = delete;
 };
-enum class Since { Same, Awake, Changed };   // Changed: or nobody has seen it being read
+enum class Since { Same, Awake, Changed };  // Changed: or nobody has seen it being read
 Since sinceRead(oCNpc* npc) {
   const auto was = asRead.find(npc);
   if (was != asRead.end() && was->second.awake) return Since::Awake;
   return was != asRead.end() && was->second.unsaved == Print().unsaved(npc) ? Since::Same : Since::Changed;
 }
 // A load makes the same of the same bytes. Of characters asleep, and of chests, where it turns equal things round.
-struct Loaded { std::string file, read; };   // the block in the savegame and right after the load
+struct Loaded {
+  std::string file, read;
+};  // the block in the savegame and right after the load
 auto& loads = *new std::unordered_map<void*, Loaded>;
 void remember(zCVob* vob, bool asleep, std::string file, std::string read) {
   if (file.size() != read.size()) return void(loads.erase(vob));
-  if (asleep) {   // without a model a load does take the box and the moves of the file
+  if (asleep) {  // without a model a load does take the box and the moves of the file
     if (static_cast<oCNpc*>(vob)->mds_name.Length() < 1 || !blocks::sameCharacter(file.data(), read.data())) return void(loads.erase(vob));
   } else {
     if (file == read) return void(loads.erase(vob));
@@ -761,7 +804,7 @@ void remember(zCVob* vob, bool asleep, std::string file, std::string read) {
     std::sort(a.begin(), a.end()), std::sort(b.begin(), b.end());
     if (a != b) return void(loads.erase(vob));
   }
-  loads[vob] = {std::move(file), std::move(read)};
+  loads[vob] = { std::move(file), std::move(read) };
 }
 // The engine forgets with a load what a script did to a name, a face or noFocus.
 bool scripted(oCNpc* npc) {
@@ -784,10 +827,15 @@ void __fastcall fallAsleep(oCNpc* npc) {
 }
 
 // zUtilities and zParserExtender put their own function into the tables of the classes. A few objects are written with it and without it.
-struct Table { Word address, archive; };
-constexpr Table tables[] = {{0x0083997C, 0x005FF140}, {0x00839B4C, 0x005FF140}, {0x0083E434, 0x005FF140}, {0x0083E4AC, 0x005FF140}, {0x0083D724, 0x00746470}, {0x0083C804, 0x00713D70}, {0x00839A74, 0x006090B0}, {0x00830874, 0x004BE100},
-  {0x008308EC, 0x004BF9A0}, {0x0083ACEC, 0x0063E3D0}, {0x0083D4D4, 0x0071C560}, {0x0083C914, 0x00722310}, {0x0083CE04, 0x00722310}, {0x0083CF2C, 0x00722310}, {0x0083D58C, 0x00722310}, {0x0083CCBC, 0x007253B0}, {0x0083D054, 0x007253B0},
-  {0x0083D19C, 0x00722C60}, {0x0083CB64, 0x00726680}, {0x0083A3FC, 0x006107E0}, {0x0083A47C, 0x006137E0}};
+struct Table {
+  Word address, archive;
+};
+constexpr Table tables[] = { { 0x0083997C, 0x005FF140 }, { 0x00839B4C, 0x005FF140 }, { 0x0083E434, 0x005FF140 }, { 0x0083E4AC, 0x005FF140 },
+                             { 0x0083D724, 0x00746470 }, { 0x0083C804, 0x00713D70 }, { 0x00839A74, 0x006090B0 }, { 0x00830874, 0x004BE100 },
+                             { 0x008308EC, 0x004BF9A0 }, { 0x0083ACEC, 0x0063E3D0 }, { 0x0083D4D4, 0x0071C560 }, { 0x0083C914, 0x00722310 },
+                             { 0x0083CE04, 0x00722310 }, { 0x0083CF2C, 0x00722310 }, { 0x0083D58C, 0x00722310 }, { 0x0083CCBC, 0x007253B0 },
+                             { 0x0083D054, 0x007253B0 }, { 0x0083D19C, 0x00722C60 }, { 0x0083CB64, 0x00726680 }, { 0x0083A3FC, 0x006107E0 },
+                             { 0x0083A47C, 0x006137E0 } };
 // They stay the same as long as nobody changes the tables.
 bool wrappersKnown() {
   static std::vector<Word> last;
@@ -799,7 +847,7 @@ bool wrappersKnown() {
 }
 void knowWrappers() {
   Print::wrapped.clear();
-  std::map<Word, std::pair<Word, int>> seen;   // the plugin's function, the engine's, objects that were the same or -1
+  std::map<Word, std::pair<Word, int>> seen;  // the plugin's function, the engine's, objects that were the same or -1
   for (Word step = 0; step < 4000 && step < entries.size(); ++step) {
     const int i = int(step * 7919ull % entries.size());
     if (entries[i].hidden || !entries[i].vob) continue;
@@ -823,8 +871,8 @@ void knowWrappers() {
 
 // f(0) to f(count - 1) on a few threads, this one included. Throws bad_alloc when one of them had no memory.
 template <class F> void spread(size_t count, F f, size_t part = 1024, unsigned threads = 4) {
-  std::atomic<size_t> next{0};
-  std::atomic<bool> starved{false};
+  std::atomic<size_t> next{ 0 };
+  std::atomic<bool> starved{ false };
   const auto work = [&] {
     try {
       for (size_t from; (from = next.fetch_add(part)) < count;)
@@ -834,7 +882,7 @@ template <class F> void spread(size_t count, F f, size_t part = 1024, unsigned t
   std::vector<std::thread> helpers;
   try {
     for (unsigned i = 1; i < (std::min)(threads, std::thread::hardware_concurrency()); ++i) helpers.emplace_back(work);
-  } catch (const std::system_error&) {}   // no room for another thread: the ones that are there do it all
+  } catch (const std::system_error&) {}  // no room for another thread: the ones that are there do it all
   work();
   for (auto& helper : helpers) helper.join();
   if (starved) throw std::bad_alloc();
@@ -842,27 +890,37 @@ template <class F> void spread(size_t count, F f, size_t part = 1024, unsigned t
 
 // f on another thread until the end of this object.
 struct Beside {
-  static inline std::atomic<bool> starved;   // one of them had no memory
+  static inline std::atomic<bool> starved;  // one of them had no memory
   std::thread thread;
   template <class F> explicit Beside(F f) {
-    const auto work = [f] { try { f(); } catch (const std::bad_alloc&) { starved = true; } };
+    const auto work = [f] {
+      try {
+        f();
+      } catch (const std::bad_alloc&) { starved = true; }
+    };
     try {
       thread = std::thread(work);
     } catch (const std::system_error&) { work(); }
   }
-  ~Beside() { if (thread.joinable()) thread.join(); }
+  ~Beside() {
+    if (thread.joinable()) thread.join();
+  }
   Beside(const Beside&) = delete;
 };
 
 // The engine asks for the world too: a sleeping character may still have the node that it had in the tree.
-struct Living { zCVob* vob; int parent; bool hidden; };   // parent: index in the same list, -1 world, -2 asleep
+struct Living {
+  zCVob* vob;
+  int parent;
+  bool hidden;
+};  // parent: index in the same list, -1 world, -2 asleep
 void walk(zCTree<zCVob>* node, int parent, bool hidden, std::vector<Living>& out) {
   if (!node->firstChild) return;
   const void* flame = node->data && is(node->data, Fire) ? static_cast<oCMobFire*>(node->data)->fireVobtree : nullptr;
   for (auto* child = node->firstChild; child; child = child->next) {
     const int self = int(out.size());
     const bool gone = hidden || child->data->dontWriteIntoArchive || child->data == flame;
-    out.push_back({child->data, parent, gone});
+    out.push_back({ child->data, parent, gone });
     walk(child, self, gone, out);
   }
 }
@@ -871,7 +929,7 @@ std::vector<Living> living(oCWorld* world) {
   out.reserve(entries.size() + 1000);
   walk(&world->globalVobTree, -1, false, out);
   for (auto* n = world->voblist_npcs->GetNextInList(); n; n = n->GetNextInList())
-    if (auto* npc = n->GetData(); !inTree(npc)) out.push_back({npc, -2, false});
+    if (auto* npc = n->GetData(); !inTree(npc)) out.push_back({ npc, -2, false });
   return out;
 }
 
@@ -879,21 +937,28 @@ std::vector<Living> living(oCWorld* world) {
 void ahead(const void* o, Word from, Word to) {
   for (; from < to; from += 64) _mm_prefetch(static_cast<const char*>(o) + from, _MM_HINT_T0);
 }
-struct Kind { zCClassDef* type; bool npc, spot, mob, light; };
+struct Kind {
+  zCClassDef* type;
+  bool npc, spot, mob, light;
+};
 const Kind& kind(zCVob* vob, zCClassDef* type) {
   static std::vector<Kind> all;
   static size_t last;
   if (last < all.size() && all[last].type == type) return all[last];
   for (last = 0; last < all.size() && all[last].type != type; ++last) {}
-  if (last == all.size()) all.push_back({type, is(vob, Npc), is(vob, Spot), is(vob, MobInter), vob->type == zVOB_TYPE_LIGHT}), blocks::type(vob);
+  if (last == all.size()) all.push_back({ type, is(vob, Npc), is(vob, Spot), is(vob, MobInter), vob->type == zVOB_TYPE_LIGHT }), blocks::type(vob);
   return all[last];
 }
 
 void verify(const char* when);
 void packInventories(oCWorld* world);
 // ---- The snapshot. The world is archived for real, only the archive is ours: see blocks.hpp.
-struct Tree { std::vector<blocks::Node> nodes; int top; bool seen; } tree;
-using Traverse = void(__fastcall*)(oCWorld*, zCArchiverGeneric*, zCTree<zCVob>*, int);   // two in registers
+struct Tree {
+  std::vector<blocks::Node> nodes;
+  int top;
+  bool seen;
+} tree;
+using Traverse = void(__fastcall*)(oCWorld*, zCArchiverGeneric*, zCTree<zCVob>*, int);  // two in registers
 Traverse traverse;
 void __fastcall writeTree(oCWorld* world, zCArchiverGeneric* ar, zCTree<zCVob>* root, int top) {
   if (!blocks::ours(ar)) return traverse(world, ar, root, top);
@@ -901,13 +966,13 @@ void __fastcall writeTree(oCWorld* world, zCArchiverGeneric* ar, zCTree<zCVob>* 
   for (size_t i = 0; i < nodes.size(); ++i) {
     if (i + 8 < nodes.size() && !blocks::list[nodes[i + 8].id].begun) ahead(entries[nodes[i + 8].id].vob, 0, 0x120);
     zCVob* vob = entries[nodes[i].id].vob;
-    if (!vob) return;   // deleted since: no snapshot
+    if (!vob) return;  // deleted since: no snapshot
     blocks::write(nodes[i].id, vob);
   }
   blocks::tree();
   tree.seen = true;
 }
-std::pair<Word, Word> place(int id) { return id < 0 ? std::pair<Word, Word>{0, 0} : std::pair<Word, Word>{blocks::list[id].from, blocks::list[id].size}; }
+std::pair<Word, Word> place(int id) { return id < 0 ? std::pair<Word, Word>{ 0, 0 } : std::pair<Word, Word>{ blocks::list[id].from, blocks::list[id].size }; }
 
 // Mode 2: the entries that a block names are the ones in its bytes.
 void checkLinks() {
@@ -915,7 +980,8 @@ void checkLinks() {
   for (int i = 0; i < int(entries.size()); ++i, found.clear()) {
     references(blob.data() + entries[i].from, entries[i].size, found);
     const auto noted = links.find(i);
-    if (noted == links.end() ? !found.empty() : noted->second != found) log("WRONG: object %d refers to %u others, not %u", i, unsigned(found.size()), noted == links.end() ? 0 : unsigned(noted->second.size()));
+    if (noted == links.end() ? !found.empty() : noted->second != found)
+      log("WRONG: object %d refers to %u others, not %u", i, unsigned(found.size()), noted == links.end() ? 0 : unsigned(noted->second.size()));
   }
 }
 
@@ -953,15 +1019,18 @@ bool shoot(oCWorld* world, writing::World* file, bool news) {
     if (l.hidden || l.parent == -2) continue;
     node[number] = int(tree.nodes.size());
     ++(l.parent < 0 ? tree.top : tree.nodes[node[l.parent]].children);
-    tree.nodes.push_back({number, 0});
+    tree.nodes.push_back({ number, 0 });
   }
   blocks::look(tree.nodes, [](int id) { return entries[id].vob; });
   std::optional<AsInFile> before;
   if (news) {
-    for (const Entry& e : entries) if (e.npc && e.vob) seen(static_cast<oCNpc*>(e.vob));
+    for (const Entry& e : entries)
+      if (e.npc && e.vob) seen(static_cast<oCNpc*>(e.vob));
     before.emplace();
-    for (const Entry& e : entries) if (e.vob) before->sound(e.vob);
-  } else for (auto& [npc, was] : asRead) was.armed = false;   // the savegame holds it as it is now
+    for (const Entry& e : entries)
+      if (e.vob) before->sound(e.vob);
+  } else
+    for (auto& [npc, was] : asRead) was.armed = false;  // the savegame holds it as it is now
   packInventories(world);
   const double listed = now();
   // zCWorld::Archive makes this one the active sky before it writes it.
@@ -970,11 +1039,11 @@ bool shoot(oCWorld* world, writing::World* file, bool news) {
   const int skyBlock = sky ? blocks::add(sky, false) : -1, playerBlock = player ? blocks::add(player, false) : -1, worldBlock = blocks::add(world, false);
   auto* ar = static_cast<zCArchiverGeneric*>(zarcFactory->CreateArchiverWrite(zARC_MODE_BINARY, 1, 0));
   head.assign(reinterpret_cast<char*>(ar->cbuffer->buffer), ar->cbuffer->pos_byte);
-  at<int>(reinterpret_cast<void*>(0x009A436C), 0) = 1;   // without it zCWorld::Archive 0x627B17 leaves out the way net, and only a save sets it
+  at<int>(reinterpret_cast<void*>(0x009A436C), 0) = 1;  // without it zCWorld::Archive 0x627B17 leaves out the way net, and only a save sets it
   blocks::open(ar, worldBlock);
   blocks::beside();
   blocks::write(worldBlock, world);
-  for (int i = 0; i < int(entries.size()); ++i)   // characters that the savegame leaves out
+  for (int i = 0; i < int(entries.size()); ++i)  // characters that the savegame leaves out
     if (entries[i].vob) blocks::write(i, entries[i].vob);
   if (skyBlock >= 0) blocks::write(skyBlock, sky);
   if (playerBlock >= 0) blocks::write(playerBlock, player);
@@ -1001,15 +1070,19 @@ bool shoot(oCWorld* world, writing::World* file, bool news) {
   std::optional<Beside> names, numbers;
   if (learnt) names.emplace(announce);
   numbers.emplace([&] {
-    spread(entries.size(), [&](size_t i) {
-      Entry& e = entries[i];
-      if (e.hidden || !e.vob) return;
-      const blocks::Block& b = blocks::list[i];
-      e.from = b.from, e.size = b.size;
-      for (Word k = b.first; k < b.first + b.count; ++k)
-        if (const blocks::Event& to = blocks::events[k]; to.kind == blocks::Ref && to.id >= 0 && to.id != int(i) && !blocks::list[to.id].hidden) refs[i / Part].push_back({int(i), to.id});
-      e.print = print(e.vob);
-    }, Part, 8);
+    spread(
+        entries.size(),
+        [&](size_t i) {
+          Entry& e = entries[i];
+          if (e.hidden || !e.vob) return;
+          const blocks::Block& b = blocks::list[i];
+          e.from = b.from, e.size = b.size;
+          for (Word k = b.first; k < b.first + b.count; ++k)
+            if (const blocks::Event& to = blocks::events[k]; to.kind == blocks::Ref && to.id >= 0 && to.id != int(i) && !blocks::list[to.id].hidden)
+              refs[i / Part].push_back({ int(i), to.id });
+          e.print = print(e.vob);
+        },
+        Part, 8);
   });
   for (int i = 0; i < int(entries.size()); ++i) {
     Entry& e = entries[i];
@@ -1032,7 +1105,7 @@ bool shoot(oCWorld* world, writing::World* file, bool news) {
     for (int i = 0; i < spawner->spawnList.GetNum(); ++i) {
       const auto* node = spawner->spawnList[i];
       const auto npc = known.find(node->npc);
-      spawns.push_back({npc == known.end() ? -1 : npc->second, node->spawnPos, node->timer});
+      spawns.push_back({ npc == known.end() ? -1 : npc->second, node->spawnPos, node->timer });
     }
   home = world;
   homeNet = world->wayNet;
@@ -1040,7 +1113,7 @@ bool shoot(oCWorld* world, writing::World* file, bool news) {
   armed = std::none_of(spawns.begin(), spawns.end(), [](const Spawn& s) { return s.npc < 0; });
   if (file) {
     const size_t count = head.find("\nobjects ");
-    *file = {head, count == std::string::npos ? 0 : Word(count) + 9, worldBlock, tree.top, std::move(tree.nodes)};
+    *file = { head, count == std::string::npos ? 0 : Word(count) + 9, worldBlock, tree.top, std::move(tree.nodes) };
   }
   unsigned again = 0;
   for (Entry& e : entries) {
@@ -1051,8 +1124,9 @@ bool shoot(oCWorld* world, writing::World* file, bool news) {
     if (news && mode == 2 && holds(npc)) log("WRONG: '%s' holds something for a moment right after a load", npc->GetObjectName().ToChar());
   }
   if (mode == 2) verify(saving ? "in the save" : "of the world that was loaded");
-  log("snapshot: objects=%u bytes=%u spawns=%u linked=%u scripted=%u list=%.1f write=%.1f announce=%.1f keep=%.1f numbers=%.1f rest=%.1f total=%.1f ms", unsigned(entries.size()), blob.size(), unsigned(spawns.size()), unsigned(links.size()), again,
-    listed - start, written - listed, announced - written, kept - announced, printed - kept, now() - printed, now() - start);
+  log("snapshot: objects=%u bytes=%u spawns=%u linked=%u scripted=%u list=%.1f write=%.1f announce=%.1f keep=%.1f numbers=%.1f rest=%.1f total=%.1f ms",
+      unsigned(entries.size()), blob.size(), unsigned(spawns.size()), unsigned(links.size()), again, listed - start, written - listed, announced - written,
+      kept - announced, printed - kept, now() - printed, now() - start);
   return true;
 }
 bool take(oCWorld* world, writing::World* file = nullptr, bool news = false) {
@@ -1079,19 +1153,19 @@ bool set(oCNpc* npc, const char* block) {
   moveParts(npc, was->second.moves, [](void* there, void* here, Word size) { std::memcpy(there, here, size); });
   if (!npc->eventManager) return false;
   at<int>(npc->eventManager, 0x24) = c.at[blocks::Events][0];
-  virt(npc->eventManager, 0x44, int(c.at[blocks::Events][1]));   // SetActive: the engine has a list of the active ones
+  virt(npc->eventManager, 0x44, int(c.at[blocks::Events][1]));  // SetActive: the engine has a list of the active ones
   std::memcpy(&at(npc, 0x288), c.at[blocks::Vars], 400);
   npc->wpname = c.at[blocks::WayPoint];
   at<zSTRING>(npc, 0x668 + 0xB4) = c.at[blocks::Pack];
 
   auto& state = npc->state;
-  for (Word field : {0x28, 0x2C, 0x4C, 0x64, 0x68, 0x88}) at(&state, field) = 0;   // as its constructor 0x76BB60; the archive leaves them out
+  for (Word field : { 0x28, 0x2C, 0x4C, 0x64, 0x68, 0x88 }) at(&state, field) = 0;  // as its constructor 0x76BB60; the archive leaves them out
   static std::vector<char> bytes;
   bytes.assign(head.begin(), head.end());
   bytes.insert(bytes.end(), c.at[blocks::State], c.at[blocks::Rest]);
   zCBuffer buffer(bytes.data(), Word(bytes.size()));
   zCArchiver* in = zarcFactory->CreateArchiverRead(&buffer, 0);
-  reinterpret_cast<void(__thiscall*)(void*, zCArchiver*)>(0x0076EFF0)(&state, in);   // oCNpc_States::Unarchive
+  reinterpret_cast<void(__thiscall*)(void*, zCArchiver*)>(0x0076EFF0)(&state, in);  // oCNpc_States::Unarchive
   const bool whole = buffer.pos_byte == bytes.size();
   in->Close();
   in->Release();
@@ -1099,11 +1173,13 @@ bool set(oCNpc* npc, const char* block) {
 }
 
 struct Reader {
-  std::vector<zCObject*> list;   // what the archive numbers mean
+  std::vector<zCObject*> list;  // what the archive numbers mean
   std::vector<char> bytes;
-  int entry = -1;                               // whose block is read
-  std::vector<std::pair<int, oCNpc*>> within;   // characters of no list that only its block holds, such as the owner of a sword that still falls; counted
-  ~Reader() { for (auto& [holder, npc] : within) npc->Release(); }
+  int entry = -1;                              // whose block is read
+  std::vector<std::pair<int, oCNpc*>> within;  // characters of no list that only its block holds, such as the owner of a sword that still falls; counted
+  ~Reader() {
+    for (auto& [holder, npc] : within) npc->Release();
+  }
   void open() { list.assign(Base + entries.size(), nullptr); }
   bool ready(int entry) {
     const auto found = links.find(entry);
@@ -1140,10 +1216,10 @@ struct Reader {
 class Narrow {
   const ListsCutShort others;
   void* list;
-  std::vector<void*> nodes;   // null: shown
+  std::vector<void*> nodes;  // null: shown
   std::vector<void*> shown;
   bool sorted;
-  static void*& next(void* node) { return at<void*>(node, 8); }   // zCList and zCListSort
+  static void*& next(void* node) { return at<void*>(node, 8); }  // zCList and zCListSort
   int compare(void* a, void* b) { return at<int(__cdecl*)(void*, void*)>(list, 0)(at<void*>(a, 4), at<void*>(b, 4)); }
 public:
   // The first node always stays: VobLists of igorpatch takes a list without any for a new world.
@@ -1151,7 +1227,7 @@ public:
     void* last = list;
     for (void *node = next(list), *before = nullptr, *after; node; before = node, node = after) {
       after = next(node);
-      if (before && sorted) sorted = compare(node, before) >= 0 || compare(before, node) < 0;   // equals may count as less both ways
+      if (before && sorted) sorted = compare(node, before) >= 0 || compare(before, node) < 0;  // equals may count as less both ways
       const bool stays = (keepFirst && !before) || wanted(at<void*>(node, 4));
       nodes.push_back(stays ? nullptr : node);
       if (!stays) continue;
@@ -1170,7 +1246,8 @@ public:
     void* last = list;
     size_t added = 0, seen = 0;
     const auto put = [&](void* node) { last = next(last) = node; };
-    if (!sorted) while (added < fresh.size()) put(fresh[added++]);
+    if (!sorted)
+      while (added < fresh.size()) put(fresh[added++]);
     for (void* node : nodes) {
       if (!node && !left.count(node = shown[seen++])) continue;
       while (added < fresh.size() && compare(fresh[added], node) < 0) put(fresh[added++]);
@@ -1205,12 +1282,13 @@ public:
     list.parray = all, list.numInArray = count;
     if (mode != 2) return;
     for (int i = 0; i < count; ++i)
-      if (zCPar_Symbol* symbol = parser->GetSymbol(all[i]); symbol && symbol->offset && !std::binary_search(some.begin(), some.end(), all[i])) log("WRONG script variable %s was left out", symbol->name.ToChar());
+      if (zCPar_Symbol* symbol = parser->GetSymbol(all[i]); symbol && symbol->offset && !std::binary_search(some.begin(), some.end(), all[i]))
+        log("WRONG script variable %s was left out", symbol->name.ToChar());
   }
   Names(const Names&) = delete;
 };
 
-constexpr Word InsertVob = 0x6C;   // oCWorld::InsertVobInWorld in its table
+constexpr Word InsertVob = 0x6C;  // oCWorld::InsertVobInWorld in its table
 auto* const manager = reinterpret_cast<oCRtnManager*>(0x00AB31C8);
 
 // VobLists of igorpatch learns the lists at its first question after a load began. It has to see all of them then.
@@ -1231,7 +1309,7 @@ void packInventories(oCWorld* world) {
     if (!at(inventory, Packs)) continue;
     bool any = false;
     for (void* node = at<void*>(inventory, First); node; node = at<void*>(node, 8))
-      if (void* item = at<void*>(node, 4); item && !(at(item, 0x158) & 0x40000000)) any = true, going.insert(item);   // the others stay: they are worn
+      if (void* item = at<void*>(node, 4); item && !(at(item, 0x158) & 0x40000000)) any = true, going.insert(item);  // the others stay: they are worn
     if (any) packed.push_back(inventory);
   }
   if (packed.empty()) return;
@@ -1246,12 +1324,17 @@ void packInventories(oCWorld* world) {
 struct Reading {
   static bool none(void*) { return false; }
   // held: objects that stay and that new ones take hold of; the engine asks whether they are listed already.
-  Narrow vobs, npcs, items, days{&manager->rtnList, none, false}, x{&manager->wayboxListX, none, false}, y{&manager->wayboxListY, none, false}, z{&manager->wayboxListZ, none, false};
+  Narrow vobs, npcs, items, days{ &manager->rtnList, none, false }, x{ &manager->wayboxListX, none, false }, y{ &manager->wayboxListY, none, false },
+      z{ &manager->wayboxListZ, none, false };
   template <class F> Reading(oCWorld* world, F held) : vobs(world->voblist, held), npcs(world->voblist_npcs, held), items(world->voblist_items, held) {}
 };
 
 // A new character asks its model for hundreds of animations by name, and all of them ask for the same ones.
-struct Asked { std::string name; int index, count; void* anis; };
+struct Asked {
+  std::string name;
+  int index, count;
+  void* anis;
+};
 bool asking;
 auto& answers = *new std::unordered_map<unsigned long long, Asked>;
 using Search = int(__fastcall*)(void*, const zSTRING&);
@@ -1267,7 +1350,7 @@ int __fastcall quickSearch(void* prototype, const zSTRING& name) {
   void* anis = at<void*>(prototype, 0x48);
   const int count = at<int>(prototype, 0x50);
   if (!a.anis || a.anis != anis || a.count != count || a.name.size() != size || std::memcmp(a.name.data(), from, size)) {
-    a = {std::string(from ? from : "", size), engineSearch(prototype, name), count, anis};
+    a = { std::string(from ? from : "", size), engineSearch(prototype, name), count, anis };
     return a.index;
   }
   if (mode == 2 && engineSearch(prototype, name) != a.index) log("WRONG animation %s", a.name.c_str());
@@ -1276,7 +1359,11 @@ int __fastcall quickSearch(void* prototype, const zSTRING& name) {
 
 // oCAniCtrl_Human::InitAllAnis fills the controls of a character with the numbers of its animations. It reads only the first prototype.
 constexpr Word ControlsFrom = 0x2D8, ControlsTo = 0x11A0;
-struct Controls { void* anis; int count; std::vector<std::pair<Word, int>> written; };
+struct Controls {
+  void* anis;
+  int count;
+  std::vector<std::pair<Word, int>> written;
+};
 auto& controls = *new std::unordered_map<void*, Controls>;
 using InitControls = void(__fastcall*)(void*);
 InitControls engineControls;
@@ -1299,7 +1386,7 @@ void __fastcall quickControls(void* ai) {
   std::vector<int> before(&at<int>(ai, ControlsFrom), &at<int>(ai, ControlsTo));
   for (Word field = ControlsFrom; field < ControlsTo; field += 4) at<int>(ai, field) = Untouched;
   engineControls(ai);
-  auto& made = controls[prototype] = {anis, count, {}};
+  auto& made = controls[prototype] = { anis, count, {} };
   for (Word field = ControlsFrom; field < ControlsTo; field += 4)
     if (at<int>(ai, field) == Untouched) at<int>(ai, field) = before[(field - ControlsFrom) / 4];
     else made.written.emplace_back(field, at<int>(ai, field));
@@ -1317,16 +1404,16 @@ struct Standing {
   zVEC3 place;
   bool operator<(const Standing& o) const { return std::memcmp(this, &o, sizeof(o)) < 0; }
 };
-std::vector<Standing> stood;   // the doors and ladders when the ways last looked
-const void* stoodNet;          // the way net that did, null when nobody knows
+std::vector<Standing> stood;  // the doors and ladders when the ways last looked
+const void* stoodNet;         // the way net that did, null when nobody knows
 std::vector<Standing> standing() {
   std::vector<Standing> out;
   const zCClassDef* last = nullptr;
   bool leads = false;
   for (const Entry& e : entries) {
     if (e.hidden || !e.vob) continue;
-    if (e.type != last) last = e.type, leads = derived(e.type, 0x00AB1518) || derived(e.type, 0x00AB1840);   // oCMobDoor, oCMobLadder
-    if (leads) out.push_back({e.vob->bbox3D, e.vob->GetPositionWorld()});
+    if (e.type != last) last = e.type, leads = derived(e.type, 0x00AB1518) || derived(e.type, 0x00AB1840);  // oCMobDoor, oCMobLadder
+    if (leads) out.push_back({ e.vob->bbox3D, e.vob->GetPositionWorld() });
   }
   std::sort(out.begin(), out.end());
   return out;
@@ -1350,33 +1437,39 @@ void measureMobs(oCWorld* world, const std::vector<int>& back) {
     size.Transform(e.vob->trafoObjToWorld, box);
     zTBBox3D& now = e.vob->bbox3D;
     const bool other = (box.mins - now.mins).LengthApprox() > .1f || (box.maxs - now.maxs).LengthApprox() > .1f;
-    if (other && made[i] && mode == 2) log("WRONG size of '%s' %s: the engine measured another one", e.type->className.ToChar(), e.vob->GetObjectName().ToChar());
+    if (other && made[i] && mode == 2)
+      log("WRONG size of '%s' %s: the engine measured another one", e.type->className.ToChar(), e.vob->GetObjectName().ToChar());
     if (made[i]) continue;
     now = box, measured += other;
     if (!std::memcmp(&model->bbox3D, &size, sizeof(size))) continue;
     // It moved in the game before, and the engine looked for its leaves and its ground by the size of that moment: 0x57D918, 0x61E0D0.
     model->bbox3D = size;
     world->bspTree.AdjustVob(e.vob);
-    e.vob->groundPoly = nullptr;   // or it keeps the old one while that is anywhere below
+    e.vob->groundPoly = nullptr;  // or it keeps the old one while that is anywhere below
     e.vob->CalcGroundPoly();
     e.vob->lightColorStatDirty = e.vob->lightColorDynDirty = 1;
     ++moved;
   }
-  if (measured || moved) log("  %u mobs were in use when the game was saved, %u moved since they were made: they have the size of their model again", measured, moved);
+  if (measured || moved)
+    log("  %u mobs were in use when the game was saved, %u moved since they were made: they have the size of their model again", measured, moved);
 }
-struct Crossing { oCMobLadder* ladder; oCMobDoor* door; };   // both are counted
+struct Crossing {
+  oCMobLadder* ladder;
+  oCMobDoor* door;
+};  // both are counted
 // The engine's own search, for a way beside the real one.
 Crossing lookAcross(oCWay* way) {
   alignas(8) char beside[sizeof(oCWay)]{};
-  reinterpret_cast<void(__thiscall*)(void*, zCWaypoint*, zCWaypoint*)>(0x0077E190)(beside, way->left, way->right);   // oCWay::Init
-  for (zCWaypoint* point : {way->left, way->right}) reinterpret_cast<void(__thiscall*)(void*, void*)>(0x007B3F60)(&point->wayList, beside);   // zCList::Remove
-  return {at<oCMobLadder*>(beside, 0x20), at<oCMobDoor*>(beside, 0x24)};
+  reinterpret_cast<void(__thiscall*)(void*, zCWaypoint*, zCWaypoint*)>(0x0077E190)(beside, way->left, way->right);                             // oCWay::Init
+  for (zCWaypoint* point : { way->left, way->right }) reinterpret_cast<void(__thiscall*)(void*, void*)>(0x007B3F60)(&point->wayList, beside);  // zCList::Remove
+  return { at<oCMobLadder*>(beside, 0x20), at<oCMobDoor*>(beside, 0x24) };
 }
 // The end of every load puts the points on the ground, some a little higher each time: zCWaypoint::CorrectHeight 0x7B00A0.
 std::vector<std::pair<zCWaypoint*, zVEC3>> places;
 void keepPlaces(oCWorld* world) {
   places.clear();
-  for (auto* n = world->wayNet ? world->wayNet->wplist.GetNextInList() : nullptr; n; n = n->GetNextInList()) places.emplace_back(n->GetData(), n->GetData()->pos);
+  for (auto* n = world->wayNet ? world->wayNet->wplist.GetNextInList() : nullptr; n; n = n->GetNextInList())
+    places.emplace_back(n->GetData(), n->GetData()->pos);
 }
 void putPlaces() {
   for (auto& [point, saved] : places) {
@@ -1398,16 +1491,17 @@ void renewWays(oCWorld* world) {
     auto* way = static_cast<oCWay*>(n->data);
     const zVEC3 &a = way->left->pos, &b = way->right->pos;
     const bool look = gone(way->ladder) || gone(way->door) || std::any_of(moved.begin(), moved.end(), [&](const Standing& s) {
-      for (int k = 0; k < 3; ++k)
-        if ((std::max)(a.n[k], b.n[k]) < s.box.mins.n[k] || (std::min)(a.n[k], b.n[k]) > s.box.maxs.n[k]) return false;
-      return true;
-    });
+                        for (int k = 0; k < 3; ++k)
+                          if ((std::max)(a.n[k], b.n[k]) < s.box.mins.n[k] || (std::min)(a.n[k], b.n[k]) > s.box.maxs.n[k]) return false;
+                        return true;
+                      });
     if (!look && mode != 2) continue;
     const Crossing now = lookAcross(way);
     const bool other = now.ladder != way->ladder || now.door != way->door;
     // Of two doors in one place the engine takes whichever it meets first.
     const bool twins = now.door && way->door && now.ladder == way->ladder && (now.door->GetPositionWorld() - way->door->GetPositionWorld()).LengthApprox() < 10;
-    if (other && !look && !twins) log("WRONG way %s-%s: nothing moved there, but the engine finds another door or ladder", way->left->name.ToChar(), way->right->name.ToChar());
+    if (other && !look && !twins)
+      log("WRONG way %s-%s: nothing moved there, but the engine finds another door or ladder", way->left->name.ToChar(), way->right->name.ToChar());
     looked += look, others += other;
     if (way->ladder) way->ladder->Release();
     if (way->door) way->door->Release();
@@ -1417,7 +1511,7 @@ void renewWays(oCWorld* world) {
 }
 
 // Everything on the list of what a character perceives is counted, and stays in memory as long as the list does. A normal load leaves none.
-unsigned lists;   // that still had something on them, for the log
+unsigned lists;  // that still had something on them, for the log
 void forgetAround(oCNpc* npc) {
   if (!npc->vobList.GetNum()) return;
   ++lists;
@@ -1432,7 +1526,7 @@ void stopFlying(zCVob* vob) {
 
 // Removed objects that somebody still counts: ways their door, characters that stay asleep the old hero. Whoever has one after the load leaks it.
 std::vector<zCVob*> lingering;
-void freeOnes(std::vector<zCVob*>& vobs) {   // the last one to hold another frees that one as well
+void freeOnes(std::vector<zCVob*>& vobs) {  // the last one to hold another frees that one as well
   for (bool again = true; again;) {
     again = false;
     for (zCVob*& vob : vobs)
@@ -1453,9 +1547,9 @@ void freeLingering() {
 
 void destroy(oCWorld* world, zCVob* vob) {
   hold(vob);
-  if (is(vob, Npc)) {   // as oCWorld::DisposeVobs does
+  if (is(vob, Npc)) {  // as oCWorld::DisposeVobs does
     auto* npc = static_cast<oCNpc*>(vob);
-    npc->PostSaveGameProcessing();   // it takes back what it put away for the comparison, or that would never be freed
+    npc->PostSaveGameProcessing();  // it takes back what it put away for the comparison, or that would never be freed
     npc->CleanUp();
     npc->DestroySpellBook();
     npc->RemoveFromAllSlots(0);
@@ -1463,7 +1557,7 @@ void destroy(oCWorld* world, zCVob* vob) {
   untouch(vob);
   if (inTree(vob)) world->RemoveVob(vob);
   else world->RemoveFromLists(vob);
-  if (is(vob, Npc)) forgetAround(static_cast<oCNpc*>(vob));   // KmLib.dll leaves CleanUp out when there is no model
+  if (is(vob, Npc)) forgetAround(static_cast<oCNpc*>(vob));  // KmLib.dll leaves CleanUp out when there is no model
 }
 
 // Something outside the savegame ties this object to a character that is about to be replaced.
@@ -1472,8 +1566,8 @@ bool tied(zCVob* vob) {
   if (is(vob, MobInter)) {
     auto* mob = static_cast<oCMobInter*>(vob);
     if (mob->npcsCurrent > 0 || mob->inUseVob) return true;
-    if (auto* model = is(vob, Fire) ? nullptr : zDYNAMIC_CAST<zCModel>(vob->visual); model && model->attachedVobList.GetNum()) return true;   // such as a flame
-    return !is(vob, Fire) && (mob->state || mob->state_target || mob->Direction);   // not in a savegame: the engine reads every mob unused
+    if (auto* model = is(vob, Fire) ? nullptr : zDYNAMIC_CAST<zCModel>(vob->visual); model && model->attachedVobList.GetNum()) return true;  // such as a flame
+    return !is(vob, Fire) && (mob->state || mob->state_target || mob->Direction);  // not in a savegame: the engine reads every mob unused
   }
   return false;
 }
@@ -1531,13 +1625,16 @@ void verify(const char* when) {
 // What shows and is in no savegame. What restore() reads again has to look as after the engine's load.
 std::string shown(zCVob* vob) {
   if (vob->type == zVOB_TYPE_LIGHT) return "";
-  const auto one = [](zCVob* o) { return std::string(o->visual ? o->visual->_GetClassDef()->className.ToChar() : "nothing") + (at(o, 0x104) & 1 ? "" : " hidden"); };
+  const auto one = [](zCVob* o) {
+    return std::string(o->visual ? o->visual->_GetClassDef()->className.ToChar() : "nothing") + (at(o, 0x104) & 1 ? "" : " hidden");
+  };
   std::string out = one(vob);
   if (vob->type == zVOB_TYPE_SOUND && at(vob, 0x140) & 0x40) out += ", starts";
   if (is(vob, Npc)) {
     auto* npc = static_cast<oCNpc*>(vob);
     for (int i = 0; i < npc->invSlot.GetNum(); ++i)
-      if (auto* slot = npc->invSlot[i]; slot->vob) out += std::string(", ") + slot->name.ToChar() + ": " + slot->vob->GetObjectName().ToChar() + " as " + one(slot->vob);
+      if (auto* slot = npc->invSlot[i]; slot->vob)
+        out += std::string(", ") + slot->name.ToChar() + ": " + slot->vob->GetObjectName().ToChar() + " as " + one(slot->vob);
   } else if (auto* holder = zDYNAMIC_CAST<oCMobItemSlot>(vob); holder && holder->insertedItem) out += ", item as " + one(holder->insertedItem);
   return out;
 }
@@ -1553,9 +1650,12 @@ void comparePattern(const std::vector<int>& back) {
     ++checked;
     if (const auto npc = asRead.find(entries[i].vob); npc != asRead.end()) given += npc->second.armed;
     const std::string now = shown(entries[i].vob);
-    if (now != was->second && ++bad <= 12) log("WRONG: '%s' does not look as after a load of the engine: %s -> %s", entries[i].vob->GetObjectName().ToChar(), was->second.c_str(), now.c_str());
+    if (now != was->second && ++bad <= 12)
+      log("WRONG: '%s' does not look as after a load of the engine: %s -> %s", entries[i].vob->GetObjectName().ToChar(), was->second.c_str(), now.c_str());
   }
-  if (checked) log("%s after a load of the engine: %u objects read again, %u look different, %u got what they hold only by that", bad ? "WRONG, not as" : "  looks as", checked, bad, given);
+  if (checked)
+    log("%s after a load of the engine: %u objects read again, %u look different, %u got what they hold only by that", bad ? "WRONG, not as" : "  looks as",
+        checked, bad, given);
 }
 
 // The archive packs what lies loose in an inventory, but after a load it stays loose until the next save.
@@ -1566,7 +1666,9 @@ public:
   explicit Loose(zCVob* vob) {
     if (is(vob, Npc)) packs = &at<int>(vob, 0x668 + 0xA4), was = *packs, *packs = 0;
   }
-  ~Loose() { if (packs) *packs = was; }
+  ~Loose() {
+    if (packs) *packs = was;
+  }
   Loose(const Loose&) = delete;
 };
 
@@ -1591,7 +1693,8 @@ void compareExpected() {
     };
     Word at = readable ? Word(a.place - data) : 0;
     while (at < size && at < was.size() && data[at] == was[at]) ++at;
-    if ((!readable || at < size || !sameBox()) && ++bad <= 12) log("WRONG: '%s' was read again and is not as expected, from byte %u of %u on", entries[i].vob->GetObjectName().ToChar(), at, size);
+    if ((!readable || at < size || !sameBox()) && ++bad <= 12)
+      log("WRONG: '%s' was read again and is not as expected, from byte %u of %u on", entries[i].vob->GetObjectName().ToChar(), at, size);
   }
   pen.pause();
   log("  %u that could have stayed were read again, %u of them are not as expected", unsigned(expected.size()), bad);
@@ -1602,7 +1705,7 @@ void compareExpected() {
 struct Plan {
   bool ready = false, failed = false;
   std::vector<Living> all;
-  std::vector<char> stays, kept;   // by index in all, by entry
+  std::vector<char> stays, kept;  // by index in all, by entry
   unsigned removed = 0;
   std::string note;
   double took = 0;
@@ -1610,10 +1713,11 @@ struct Plan {
 
 // Mode 2: an object belongs to each list once.
 void twice(oCWorld* world, const char* when) {
-  for (void* list : {static_cast<void*>(world->voblist), static_cast<void*>(world->voblist_npcs), static_cast<void*>(world->voblist_items)}) {
+  for (void* list : { static_cast<void*>(world->voblist), static_cast<void*>(world->voblist_npcs), static_cast<void*>(world->voblist_items) }) {
     std::unordered_map<void*, bool> seen;
     for (void* node = at<void*>(list, 8); node; node = at<void*>(node, 8))
-      if (auto* vob = at<zCVob*>(node, 4); !seen.emplace(vob, true).second) log("WRONG twice in a list of the world, %s: %s '%s'", when, vob->_GetClassDef()->className.ToChar(), vob->GetObjectName().ToChar());
+      if (auto* vob = at<zCVob*>(node, 4); !seen.emplace(vob, true).second)
+        log("WRONG twice in a list of the world, %s: %s '%s'", when, vob->_GetClassDef()->className.ToChar(), vob->GetObjectName().ToChar());
   }
 }
 
@@ -1625,18 +1729,17 @@ template <class F> void carried(zCVob* vob, F add) {
   if (is(vob, Npc)) {
     auto* npc = static_cast<oCNpc*>(vob);
     all(npc->inventory2.inventory);
-    for (auto* slots : {&npc->invSlot, &npc->tmpSlotList})
+    for (auto* slots : { &npc->invSlot, &npc->tmpSlotList })
       for (int i = 0; i < slots->GetNum(); ++i) add((*slots)[i]->vob);
     add(npc->carry_vob);
-  }
-  else if (auto* box = zDYNAMIC_CAST<oCMobContainer>(vob)) all(box->containList);
+  } else if (auto* box = zDYNAMIC_CAST<oCMobContainer>(vob)) all(box->containList);
   else if (auto* holder = zDYNAMIC_CAST<oCMobItemSlot>(vob)) add(holder->insertedItem);
 }
 // All of them. The count of references does not tell: the game loses one when something is picked up.
 std::vector<void*> owned(oCWorld* world) {
   std::vector<void*> out;
   const auto add = [&](void* item) { out.push_back(item); };
-  std::unordered_map<void*, bool> holders;   // by the functions of the class
+  std::unordered_map<void*, bool> holders;  // by the functions of the class
   for (auto* n = world->voblist_npcs->GetNextInList(); n; n = n->GetNextInList()) carried(n->GetData(), add);
   for (auto* n = world->voblist->GetNextInList(); n; n = n->GetNextInList()) {
     zCVob* vob = n->GetData();
@@ -1668,7 +1771,7 @@ void clean(oCWorld* world) {
   for (size_t i = 0; i < npcs.size(); ++i)
     if (holding[i]) npcs[i]->PreSaveGameProcessing();
   const double processed = now();
-  reinterpret_cast<void(__cdecl*)()>(0x005D4A80)();   // zCRenderLightContainer::S_ReleaseVobLightRefs
+  reinterpret_cast<void(__cdecl*)()>(0x005D4A80)();  // zCRenderLightContainer::S_ReleaseVobLightRefs
 
   const double unlit = now();
   plan = {};
@@ -1689,10 +1792,10 @@ void clean(oCWorld* world) {
   Differences d;
   Writer& w = pen;
   w.resume();
-  std::optional<Narrow> noDays;   // set() reads states, and the engine would look for the routine of each. restore() does it for all
+  std::optional<Narrow> noDays;  // set() reads states, and the engine would look for the routine of each. restore() does it for all
   if (!originals.empty()) noDays.emplace(&manager->rtnList, [](void*) { return false; }, false);
   std::vector<int> number(all.size());
-  size_t next = 0;   // most objects are still in the order of the snapshot
+  size_t next = 0;  // most objects are still in the order of the snapshot
   for (size_t i = 0; i < all.size(); ++i) {
     if (next < entries.size() && entries[next].vob == all[i].vob) number[i] = int(next);
     else {
@@ -1718,21 +1821,40 @@ void clean(oCWorld* world) {
     const Living& l = all[i];
     const int e = number[i];
     if (l.parent >= 0 && !stays[l.parent]) continue;
-    if (l.hidden) {   // after a normal load there are only flames, the glow of items (below) and the camera
+    if (l.hidden) {  // after a normal load there are only flames, the glow of items (below) and the camera
       stays[i] = l.vob == camera || (l.parent >= 0 && (all[l.parent].hidden || is(all[l.parent].vob, Fire)));
       if (e >= 0) kept[e] = stays[i];
       continue;
     }
-    if (e < 0) { ++fresh; continue; }
+    if (e < 0) {
+      ++fresh;
+      continue;
+    }
     const int parent = l.parent < 0 ? l.parent : number[l.parent];
-    if (entries[e].hidden || entries[e].parent != parent) { ++moved; changed.push_back(e); continue; }
-    if (l.parent != -2 && entries[e].npc) { ++awake; changed.push_back(e); continue; }
-    if (busy[i]) { ++held; changed.push_back(e); continue; }
+    if (entries[e].hidden || entries[e].parent != parent) {
+      ++moved;
+      changed.push_back(e);
+      continue;
+    }
+    if (l.parent != -2 && entries[e].npc) {
+      ++awake;
+      changed.push_back(e);
+      continue;
+    }
+    if (busy[i]) {
+      ++held;
+      changed.push_back(e);
+      continue;
+    }
     const auto disguised = [&] {
       const auto as = sleepers.find(e);
       return as != sleepers.end() && as->second.as.looks != looks(static_cast<oCNpc*>(l.vob));
     };
-    if (entries[e].renew || (l.parent == -2 && (disguised() || undressed(static_cast<oCNpc*>(l.vob)))) || ofTalk(l.vob) || keysMoved(l.vob)) { ++renewed; changed.push_back(e); continue; }
+    if (entries[e].renew || (l.parent == -2 && (disguised() || undressed(static_cast<oCNpc*>(l.vob)))) || ofTalk(l.vob) || keysMoved(l.vob)) {
+      ++renewed;
+      changed.push_back(e);
+      continue;
+    }
     const char* data;
     Word size;
     const auto same = [&] {
@@ -1753,7 +1875,7 @@ void clean(oCWorld* world) {
       repaired += fine;
     }
     if (!fine) {
-      const bool given = !entries[e].print && originals.count(e);   // it gets fields of another savegame, so it cannot be right yet
+      const bool given = !entries[e].print && originals.count(e);  // it gets fields of another savegame, so it cannot be right yet
       if ((given || !same()) && (!putBack(e, l.vob, living) || (++repaired, !same()))) {
         if (mode == 2) d.add(entries[e], data, size, "before");
         changed.push_back(e);
@@ -1766,9 +1888,9 @@ void clean(oCWorld* world) {
       clearState(static_cast<oCNpc*>(l.vob));
       forgetAround(static_cast<oCNpc*>(l.vob));
       if (const auto found = sleepers.find(e); found != sleepers.end()) putInstance(static_cast<oCNpc*>(l.vob), found->second.as);
-    } else l.vob->visualAlpha = 1, l.vob->visualAlphaEnabled = 0;   // not in the archive either
-    if (l.vob->type == zVOB_TYPE_SOUND) at<unsigned char>(l.vob, 0x140) &= ~0x40;   // soundAutoStart, a load takes it from soundIsRunning
-    if (entries[e].spot) at(l.vob, 0x124) = 0, at<float>(l.vob, 0x120) = 0;   // zCVobSpot: nobody stands there any more
+    } else l.vob->visualAlpha = 1, l.vob->visualAlphaEnabled = 0;                  // not in the archive either
+    if (l.vob->type == zVOB_TYPE_SOUND) at<unsigned char>(l.vob, 0x140) &= ~0x40;  // soundAutoStart, a load takes it from soundIsRunning
+    if (entries[e].spot) at(l.vob, 0x124) = 0, at<float>(l.vob, 0x120) = 0;        // zCVobSpot: nobody stands there any more
   }
   w.pause();
   before.reset();
@@ -1781,9 +1903,14 @@ void clean(oCWorld* world) {
   for (bool again = true; again;) {
     again = false;
     for (auto& [e, to] : links) {
-      const auto drop = [&](int which) { kept[which] = 0; again = true; ++linked; changed.push_back(which); };
+      const auto drop = [&](int which) {
+        kept[which] = 0;
+        again = true;
+        ++linked;
+        changed.push_back(which);
+      };
       if (kept[e] && std::any_of(to.begin(), to.end(), [&](int other) { return !kept[other]; })) drop(e);
-      if (!kept[e] && carrier[e])   // what a character holds goes with it
+      if (!kept[e] && carrier[e])  // what a character holds goes with it
         for (int other : to)
           if (kept[other]) drop(other);
     }
@@ -1798,7 +1925,7 @@ void clean(oCWorld* world) {
   for (size_t i = 0; i < all.size(); ++i)
     if (stays[i] && is(all[i].vob, Item))
       if (void* effect = static_cast<oCItem*>(all[i].vob)->effectVob) glow[effect] = true;
-  std::vector<oCVisualFX*> burning;   // of a fire shadowbeast: a normal load lights its flames and their smoke again
+  std::vector<oCVisualFX*> burning;  // of a fire shadowbeast: a normal load lights its flames and their smoke again
   for (size_t i = 0; i < all.size(); ++i)
     if (stays[i] && is(all[i].vob, Npc))
       for (int k = 0; k < static_cast<oCNpc*>(all[i].vob)->effectList.GetNum(); ++k) burning.push_back(static_cast<oCNpc*>(all[i].vob)->effectList[k]);
@@ -1806,7 +1933,8 @@ void clean(oCWorld* world) {
     oCVisualFX* effect = burning.back();
     burning.pop_back();
     glow[effect] = true;
-    for (int k = 0; k < effect->childList.GetNum(); ++k) if (effect->childList[k]) burning.push_back(effect->childList[k]);
+    for (int k = 0; k < effect->childList.GetNum(); ++k)
+      if (effect->childList[k]) burning.push_back(effect->childList[k]);
   }
   for (size_t i = 0; i < all.size(); ++i)
     if (all[i].hidden && !stays[i]) {
@@ -1836,8 +1964,8 @@ void clean(oCWorld* world) {
     const auto goes = [&](void* vob) { return going.count(vob) != 0; };
     const auto routine = [&](void* entry) { return going.count(static_cast<oCRtnEntry*>(entry)->npc) != 0; };
     const auto box = [&](void* entry) { return going.count(static_cast<oCRtnManager::TRtn_WayBox*>(entry)->npc) != 0; };
-    const Narrow vobs(world->voblist, goes), npcs(world->voblist_npcs, goes), items(world->voblist_items, goes), days(&manager->rtnList, routine, false), x(&manager->wayboxListX, box, false),
-      y(&manager->wayboxListY, box, false), z(&manager->wayboxListZ, box, false);
+    const Narrow vobs(world->voblist, goes), npcs(world->voblist_npcs, goes), items(world->voblist_items, goes), days(&manager->rtnList, routine, false),
+        x(&manager->wayboxListX, box, false), y(&manager->wayboxListY, box, false), z(&manager->wayboxListZ, box, false);
     for (zCVob* vob : out) destroy(world, vob);
     for (zCVob* vob : out) stopFlying(vob);
     destroyed = now();
@@ -1870,8 +1998,10 @@ void clean(oCWorld* world) {
   const double end = now();
   plan.took = end - start;
   char note[400];
-  std::snprintf(note, sizeof(note), "put back=%u changed=%u (awake=%u tied=%u moved=%u linked=%u unknown=%u) new=%u removed=%u left=%u prepare=%.1f compare=%.1f remove=%.1f", repaired, unsigned(changed.size()), awake, held, moved, linked, renewed, fresh, removed, left,
-         walked - start, compared - walked, end - compared);
+  std::snprintf(note, sizeof(note),
+                "put back=%u changed=%u (awake=%u tied=%u moved=%u linked=%u unknown=%u) new=%u removed=%u left=%u prepare=%.1f compare=%.1f remove=%.1f",
+                repaired, unsigned(changed.size()), awake, held, moved, linked, renewed, fresh, removed, left, walked - start, compared - walked,
+                end - compared);
   plan.note = note;
   plan.note += " kinds:" + kinds;
   log("cleaned: %s", plan.note.c_str());
@@ -1880,7 +2010,8 @@ void clean(oCWorld* world) {
   log("  remove: destroy %.1f, free %.1f, left behind %.1f", destroyed - chosen, freed - destroyed, end - freed);
   std::string without;
   for (auto& [type, n] : unknown) without += " " + std::string(type->className.ToChar()) + "=" + std::to_string(n);
-  log("  compare: announce %.1f, numbers %.1f, each %.1f, links %.1f, without a number:%s", announced - walked, printed - single, looked - printed, compared - looked, without.c_str());
+  log("  compare: announce %.1f, numbers %.1f, each %.1f, links %.1f, without a number:%s", announced - walked, printed - single, looked - printed,
+      compared - looked, without.c_str());
 }
 
 // KmLib.dll forgets its names of waypoints when a load begins and collects them again after zCWayNet::Unarchive.
@@ -1902,7 +2033,9 @@ void announceWayNet(oCWorld* world) {
 }
 
 // The routine of this hour and the one before are not in the archive: oCNpc_States::Unarchive looks them up. As oCRtnManager::FindRoutine, but for all at once.
-struct Hour { oCRtnEntry *now = nullptr, *other = nullptr; };
+struct Hour {
+  oCRtnEntry *now = nullptr, *other = nullptr;
+};
 std::unordered_map<oCNpc*, Hour> hours() {
   std::unordered_map<oCNpc*, Hour> out;
   out.reserve(4000);
@@ -1923,9 +2056,12 @@ void oneBoxEach() {
   std::unordered_map<void*, bool> seen, extra;
   const auto drop = [](zCListSort<Box>& list, auto&& wrong) {
     for (auto* before = &list; auto* node = before->next;) {
-      if (!wrong(node->data)) { before = node; continue; }
+      if (!wrong(node->data)) {
+        before = node;
+        continue;
+      }
       before->next = node->next;
-      reinterpret_cast<void(__thiscall*)(void*, void*)>(0x00566680)(reinterpret_cast<void*>(0x008D83B4), node);   // zCMemPoolBase::Free
+      reinterpret_cast<void(__thiscall*)(void*, void*)>(0x00566680)(reinterpret_cast<void*>(0x008D83B4), node);  // zCMemPoolBase::Free
     }
   };
   drop(manager->wayboxListX, [&](Box* box) { return !seen.emplace(box->npc, true).second && extra.emplace(box, true).second; });
@@ -1941,11 +2077,14 @@ bool readAll(Reader& in, const std::vector<int>& back, unsigned& blanks) {
   std::vector<int> todo = back, later;
   while (!todo.empty()) {
     for (int i : todo) {
-      if (!in.ready(i)) { later.push_back(i); continue; }
+      if (!in.ready(i)) {
+        later.push_back(i);
+        continue;
+      }
       const auto empty = blank.find(i);
       zCObject* into = empty == blank.end() ? nullptr : empty->second;
       in.entry = i;
-      zCObject* o = in.read({entries[i].from, entries[i].size}, into);
+      zCObject* o = in.read({ entries[i].from, entries[i].size }, into);
       if (!o || (into && o != into)) return false;
       in.list[Base + i] = o;
       if (o->_GetClassDef() != entries[i].type) return false;
@@ -1955,7 +2094,7 @@ bool readAll(Reader& in, const std::vector<int>& back, unsigned& blanks) {
       if (next == later.end()) return false;
       zCObject* o = entries[*next].type->CreateNewInstance();
       if (!o) return false;
-      if (is(o, Npc)) static_cast<oCNpc*>(o)->attribute[0] = 1;   // nobody takes a dead one for an enemy
+      if (is(o, Npc)) static_cast<oCNpc*>(o)->attribute[0] = 1;  // nobody takes a dead one for an enemy
       blank[*next] = in.list[Base + *next] = o;
       ++blanks;
     }
@@ -1980,7 +2119,7 @@ void shareCutscenes(oCWorld* world) {
       ++played->refCtr;
       npc->eventManager->cutscene = played;
       own->Release();
-      npc->eventManager->cutscene = played;   // the end of the other one may have cleared it
+      npc->eventManager->cutscene = played;  // the end of the other one may have cleared it
       break;
     }
   }
@@ -1996,15 +2135,15 @@ void keepOrder(int i, std::string file) {
   const std::string loaded = overlays(blob.data() + entries[i].from);
   if (file.size() == loaded.size() && file != loaded) orders[i] = std::move(file);
 }
-void putOrder(int i) {   // before it is read again
+void putOrder(int i) {  // before it is read again
   const auto order = orders.extract(i);
   if (!order) return;
   char* const block = blob.data() + entries[i].from;
   order.mapped().copy(block + blocks::overlays(block).first, order.mapped().size());
 }
 
-unsigned adopted;   // new objects of the load that runs, when it is of another savegame; after it those that the snapshot holds otherwise
-bool turned(const Entry& e) { return e.type && derived(e.type, 0x00AB18B0); }   // oCMobContainer
+unsigned adopted;  // new objects of the load that runs, when it is of another savegame; after it those that the snapshot holds otherwise
+bool turned(const Entry& e) { return e.type && derived(e.type, 0x00AB18B0); }  // oCMobContainer
 // What this load made of the blocks. back: the objects that it read. The snapshot holds them as they are now, or they would be new with every load.
 // Returns how many it holds otherwise.
 unsigned learnLoads(const std::vector<int>& back) {
@@ -2018,9 +2157,13 @@ unsigned learnLoads(const std::vector<int>& back) {
     keepFrames(i, e.vob);
     const Loose loose(e.vob);
     const auto [data, size] = pen.write(e.vob, i);
-    if ((e.parent == -2 || turned(e)) && blocks::alone(blocks::snapshot, i)) remember(e.vob, e.parent == -2, std::string(blob.data() + e.from, e.size), std::string(data, size));
+    if ((e.parent == -2 || turned(e)) && blocks::alone(blocks::snapshot, i))
+      remember(e.vob, e.parent == -2, std::string(blob.data() + e.from, e.size), std::string(data, size));
     std::string order = e.npc ? overlays(blob.data() + e.from) : "";
-    if (!blocks::settle(blocks::snapshot, i, data, size)) { ++left; continue; }
+    if (!blocks::settle(blocks::snapshot, i, data, size)) {
+      ++left;
+      continue;
+    }
     e.print = print(e.vob);
     if (e.npc) keepOrder(i, std::move(order));
   }
@@ -2029,7 +2172,7 @@ unsigned learnLoads(const std::vector<int>& back) {
     const Entry& e = entries[i];
     if (e.parent == -2) static_cast<oCNpc*>(e.vob)->bsphere3D = asRead.at(e.vob).sphere, learn(static_cast<oCNpc*>(e.vob), false);
     if (e.npc) keepOrder(i, overlays(block.data()));
-    loads[e.vob] = {std::move(block), std::string(blob.data() + e.from, e.size)};
+    loads[e.vob] = { std::move(block), std::string(blob.data() + e.from, e.size) };
   }
   originals.clear();
   return left;
@@ -2058,9 +2201,13 @@ bool restore(oCWorld* world) {
   in.open();
   for (int i = 0; i < int(entries.size()); ++i) {
     if (entries[i].hidden) continue;
-    if (kept[i]) { in.list[Base + i] = entries[i].vob; continue; }
+    if (kept[i]) {
+      in.list[Base + i] = entries[i].vob;
+      continue;
+    }
     back.push_back(i);
-    if (const auto file = originals.find(i); file != originals.end()) file->second.copy(blob.data() + entries[i].from, entries[i].size), originals.erase(file), sleepers.erase(i);
+    if (const auto file = originals.find(i); file != originals.end())
+      file->second.copy(blob.data() + entries[i].from, entries[i].size), originals.erase(file), sleepers.erase(i);
     else putOrder(i);
   }
   unsigned blanks = 0;
@@ -2072,7 +2219,9 @@ bool restore(oCWorld* world) {
   auto reading = std::make_unique<Reading>(world, [&](void* vob) { return held.count(vob) != 0; });
   asking = true;
   bool whole = false;
-  try { whole = readAll(in, back, blanks); } catch (const std::bad_alloc&) {}
+  try {
+    whole = readAll(in, back, blanks);
+  } catch (const std::bad_alloc&) {}
   asking = false;
   answers.clear();
   controls.clear();
@@ -2099,19 +2248,18 @@ bool restore(oCWorld* world) {
   const auto insert = [&](int i) {
     Entry& e = entries[i];
     auto* vob = e.vob = static_cast<zCVob*>(in.list[Base + i]);
-    e.print = 0;   // a load changes some of what it reads
+    e.print = 0;  // a load changes some of what it reads
     known[vob] = i;
     pen.announce(vob, i);
     if (e.parent == -2) {
       world->InsertInLists(vob);
       auto* npc = static_cast<oCNpc*>(vob);
-      if (!sleepers.count(i)) keepPlain(i, vob, true);   // of another savegame: nothing was kept
-      else keepInstance(npc, sleepers[i].as);            // from now on it is what the engine gives it, also a face by chance
-      sleepers[i].before = npc->state.rtnBefore;   // the rest stays as it was saved
+      if (!sleepers.count(i)) keepPlain(i, vob, true);  // of another savegame: nothing was kept
+      else keepInstance(npc, sleepers[i].as);           // from now on it is what the engine gives it, also a face by chance
+      sleepers[i].before = npc->state.rtnBefore;        // the rest stays as it was saved
       sleepers[i].current = npc->state.rtnNow;
       ++asleep;
-    }
-    else {
+    } else {
       zCVob* parent = e.parent < 0 ? nullptr : entries[e.parent].vob;
       world->AddVobAsChild(vob, parent && parent->globalVobTreeNode ? parent->globalVobTreeNode : &world->globalVobTree);
       putFrames(i, vob);
@@ -2134,7 +2282,7 @@ bool restore(oCWorld* world) {
   if (mode == 2) twice(world, "built");
 
   if (sky.second) world->activeSkyControler = static_cast<zCSkyControler*>(in.read(sky, world->activeSkyControler));
-  if (world->csPlayer) {   // as zCWorld::DisposeVobs does, then the saved one on top
+  if (world->csPlayer) {  // as zCWorld::DisposeVobs does, then the saved one on top
     virt(world->csPlayer, 0x24);
     world->csPlayer->Release();
     world->csPlayer = nullptr;
@@ -2161,14 +2309,15 @@ bool restore(oCWorld* world) {
   const double listed = now();
   if (mode == 2) {
     AsInFile file;
-    for (const Entry& e : entries) if (e.vob) file.sound(e.vob);
+    for (const Entry& e : entries)
+      if (e.vob) file.sound(e.vob);
     verify("after the load");
   }
   const double verified = now();
   if (mode == 2) log("  verify took %.1f", verified - listed);
   log("  restoring began %.1f after the load did", start - began);
   auto hour = hours();
-  std::vector<oCNpc*> moved;   // to another routine
+  std::vector<oCNpc*> moved;  // to another routine
   for (auto* n = world->voblist_npcs->GetNextInList(); n;) {
     oCNpc* npc = n->GetData();
     n = n->GetNextInList();
@@ -2180,15 +2329,17 @@ bool restore(oCWorld* world) {
     npc->state.rtnNow = h.now ? h.now : h.other;
     npc->state.rtnBefore = h.other ? h.other : h.now;
     npc->state.rntChangeCount = 0;
-    for (auto* s : {&npc->state.curState, &npc->state.nextState}) s->phase = -1, s->isRtnState &= 0xFF;   // the file has one byte for it, and -1 occurs
+    for (auto* s : { &npc->state.curState, &npc->state.nextState }) s->phase = -1, s->isRtnState &= 0xFF;  // the file has one byte for it, and -1 occurs
     npc->ClearPerception();
     for (auto& p : npc->percList) p.percFunc = -1;
-    if (npc->effect.Length() && !npc->effectList.GetNum()) npc->AddEffect(npc->effect, nullptr);   // out since it fell asleep; oCNpc::Unarchive lights it, 0x748689
+    if (npc->effect.Length() && !npc->effectList.GetNum())
+      npc->AddEffect(npc->effect, nullptr);  // out since it fell asleep; oCNpc::Unarchive lights it, 0x748689
     if (const auto a = sleepers.find(found->second); a != sleepers.end() && a->second.moved) moved.push_back(npc);
   }
   if (!moved.empty()) {
     auto* days = reinterpret_cast<oCRtnManager*>(0x00AB31C8);
-    const Narrow few(&days->rtnList, [&](void* entry) { return std::find(moved.begin(), moved.end(), static_cast<oCRtnEntry*>(entry)->npc) != moved.end(); }, false);
+    const Narrow few(
+        &days->rtnList, [&](void* entry) { return std::find(moved.begin(), moved.end(), static_cast<oCRtnEntry*>(entry)->npc) != moved.end(); }, false);
     for (oCNpc* npc : moved) {
       npc->state.rtnNow = npc->state.rtnBefore = nullptr;
       days->UpdateSingleRoutine(npc);
@@ -2197,12 +2348,16 @@ bool restore(oCWorld* world) {
   // The engine reads whoever is in the world, or is named by something there, before the way net: it finds no way for them.
   std::vector<char> early(entries.size(), 0);
   std::vector<int> todo;
-  const auto reach = [&](int e) { if (!early[e]) early[e] = 1, todo.push_back(e); };
-  for (int i = 0; i < int(entries.size()); ++i) if (entries[i].parent != -2) reach(i);
+  const auto reach = [&](int e) {
+    if (!early[e]) early[e] = 1, todo.push_back(e);
+  };
+  for (int i = 0; i < int(entries.size()); ++i)
+    if (entries[i].parent != -2) reach(i);
   while (!todo.empty()) {
     const auto to = links.find(todo.back());
     todo.pop_back();
-    if (to != links.end()) for (int other : to->second) reach(other);
+    if (to != links.end())
+      for (int other : to->second) reach(other);
   }
   const auto without = [](oCNpc* npc) { delete npc->state.rtnRoute, npc->state.rtnRoute = nullptr; };
   for (size_t i = 0; i < entries.size(); ++i)
@@ -2214,16 +2369,17 @@ bool restore(oCWorld* world) {
   if (adopted) adopted = left;
   const double end = now();
   if (mode == 2) comparePattern(back);
-  log("  made=%u asleep=%u otherwise=%u blanks=%u read=%.1f insert=%.1f lists=%.1f rest=%.1f, both steps %.1f ms", unsigned(made.size()), asleep, left, blanks, read - start, built - read, listed - built, end - verified, before + end - start - (verified - listed));
+  log("  made=%u asleep=%u otherwise=%u blanks=%u read=%.1f insert=%.1f lists=%.1f rest=%.1f, both steps %.1f ms", unsigned(made.size()), asleep, left, blanks,
+      read - start, built - read, listed - built, end - verified, before + end - start - (verified - listed));
   return true;
 }
 
 // ---- Another savegame of this map. Its file becomes the snapshot. An object that is equal in both keeps what the old one knows about it, for
 // the others the bytes decide in clean(). Somebody asleep stays only as the engine has read it, see asRead.
-constexpr unsigned Share = 24;       // one of so many objects may be new: far less time than the fastest load of the engine, in both games
-constexpr unsigned Brief = 500;      // so many new ones take about 0.75 s: no loading screen
-constexpr unsigned Plenty = 300;     // so many of them that differ from the snapshot after the load are worth another one
-bool fresh;                          // the load that runs has a snapshot of its own
+constexpr unsigned Share = 24;    // one of so many objects may be new: far less time than the fastest load of the engine, in both games
+constexpr unsigned Brief = 500;   // so many new ones take about 0.75 s: no loading screen
+constexpr unsigned Plenty = 300;  // so many of them that differ from the snapshot after the load are worth another one
+bool fresh;                       // the load that runs has a snapshot of its own
 
 // Mode 2: the file has been understood to the last byte.
 void checkFile(const std::string& file) {
@@ -2237,19 +2393,20 @@ void checkFile(const std::string& file) {
   exact.blocks.bytes.release();
 }
 
-enum Equal : char { Other, All, AllButBox };   // AllButBox: putBack() gives the box to who has a visual
+enum Equal : char { Other, All, AllButBox };  // AllButBox: putBack() gives the box to who has a visual
 struct Change {
   blocks::Split split;
   std::vector<Entry> entries;
-  std::vector<char> equal;       // Equal, to the object of the old snapshot
-  std::unordered_map<int, std::string> remade;   // blocks of what may stay: how a load would leave them
+  std::vector<char> equal;                      // Equal, to the object of the old snapshot
+  std::unordered_map<int, std::string> remade;  // blocks of what may stay: how a load would leave them
   blocks::Pairs pairs;
   std::unordered_map<int, std::vector<int>> links;
   std::unordered_map<int, Lock> locks;
   std::vector<blocks::Point> points;
-  unsigned renewed = 0, asleep = 0, other = 0, awake = 0, unsaved = 0, given = 0;   // of those who sleep in the file: may stay, are others, were awake, are not as they were read, get some fields
-  unsigned sizes = 0, begun = 0;   // others: whose box is not the one of the model, whose state a load begins again
-  std::string why;               // the engine has to load
+  unsigned renewed = 0, asleep = 0, other = 0, awake = 0, unsaved = 0,
+           given = 0;             // of those who sleep in the file: may stay, are others, were awake, are not as they were read, get some fields
+  unsigned sizes = 0, begun = 0;  // others: whose box is not the one of the model, whose state a load begins again
+  std::string why;                // the engine has to load
   ~Change() { split.blocks.bytes.release(); }
 };
 // How a load would leave the object, when we know what it made of another block of it. moved: scripts gave it another daily routine. oCNpc::Unarchive
@@ -2269,7 +2426,7 @@ bool remake(Change& c, int i, bool moved) {
     if (e.parent != -2 || !blocks::remake(block.data(), file.data(), read.data())) return false;
     blocks::Vob now, before;
     blocks::vob(block.data(), now), blocks::vob(read.data(), before);
-    if (std::memcmp(now.place, before.place, 48)) {   // the size of its model at another place, zCVob::SetVisual 0x602600
+    if (std::memcmp(now.place, before.place, 48)) {  // the size of its model at another place, zCVob::SetVisual 0x602600
       auto* model = zDYNAMIC_CAST<zCModel>(e.vob->visual);
       if (!model || !model->modelProtoList.GetNum()) return false;
       const auto box = [&](const char* place) {
@@ -2295,14 +2452,18 @@ void compare(Change& c) {
   for (size_t i = 0; i < entries.size(); ++i)
     if (!entries[i].hidden) parents[i] = entries[i].parent;
   c.points = blocks::points(split.blocks, split.layout.world);
-  if (!blocks::samePoints(c.points, blocks::points(blocks::snapshot, worldId)) || blocks::ways(split.blocks, split.layout.world) != blocks::ways(blocks::snapshot, worldId)) return void(c.why = "it has other ways");
-  c.pairs = blocks::match({split.blocks, split.parents}, {blocks::snapshot, parents});
+  if (!blocks::samePoints(c.points, blocks::points(blocks::snapshot, worldId)) ||
+      blocks::ways(split.blocks, split.layout.world) != blocks::ways(blocks::snapshot, worldId))
+    return void(c.why = "it has other ways");
+  c.pairs = blocks::match({ split.blocks, split.parents }, { blocks::snapshot, parents });
   c.equal.assign(count, 0);
   spread(count, [&](size_t i) {
     const int old = c.pairs.there[i];
     if (old < 0) return;
     if (blocks::equal(split.blocks, int(i), blocks::snapshot, old, c.pairs)) c.equal[i] = All;
-    else if (split.parents[i] != blocks::Asleep && blocks::measured(split.blocks.data(int(i))) && blocks::equal(split.blocks, int(i), blocks::snapshot, old, c.pairs, true)) c.equal[i] = AllButBox;
+    else if (split.parents[i] != blocks::Asleep && blocks::measured(split.blocks.data(int(i))) &&
+             blocks::equal(split.blocks, int(i), blocks::snapshot, old, c.pairs, true))
+      c.equal[i] = AllButBox;
   });
 
   std::unordered_map<const blocks::Type*, zCClassDef*> types;
@@ -2334,12 +2495,12 @@ void compare(Change& c) {
     } else if (e.vob && !c.equal[i] && turned(e) && remake(c, i, false)) c.equal[i] = All;
     if (mode == 2 && c.remade.count(i)) e.renew = true;
     if (const auto made = c.remade.find(i); made != c.remade.end()) {
-      const Entry& was = entries[old];   // most are left as the snapshot holds them already
+      const Entry& was = entries[old];  // most are left as the snapshot holds them already
       e.print = made->second.size() == was.size && !std::memcmp(made->second.data(), blob.data() + was.from, was.size) ? was.print : 0;
     }
-    if (derived(e.type, 0x00AB1598)) {   // oCMobLockable
+    if (derived(e.type, 0x00AB1598)) {  // oCMobLockable
       const blocks::Lock lock = blocks::lock(vob);
-      c.locks[i] = {lock.locked, zSTRING(lock.key), zSTRING(lock.code)};
+      c.locks[i] = { lock.locked, zSTRING(lock.key), zSTRING(lock.code) };
     }
     for (Word k = b.first; k < b.first + b.count; ++k) {
       const blocks::Event& to = split.blocks.events[k];
@@ -2349,11 +2510,12 @@ void compare(Change& c) {
     }
     c.renewed += !e.vob || !c.equal[i] || e.renew || (e.npc && e.parent != -2);
   }
-  for (int id : {split.sky, split.player}) {   // Reader::list ends with the last object of the world
+  for (int id : { split.sky, split.player }) {  // Reader::list ends with the last object of the world
     if (id < 0) continue;
     const blocks::Block& b = split.blocks.list[id];
     for (Word k = b.first; k < b.first + b.count; ++k)
-      if (const blocks::Event& to = split.blocks.events[k]; to.kind == blocks::Ref && to.id >= count && to.id != id) return void(c.why = "the sky or a cutscene refers to something outside the world");
+      if (const blocks::Event& to = split.blocks.events[k]; to.kind == blocks::Ref && to.id >= count && to.id != id)
+        return void(c.why = "the sky or a cutscene refers to something outside the world");
   }
 }
 
@@ -2367,11 +2529,12 @@ bool takeOver(int number) {
   std::string file = content(folder + writing::saved(homeFile));
   if (!blocks::split(file.data(), Word(file.size()), c.split)) c.why = "its file is not as expected";
   else if (mode == 2) checkFile(file);
-  std::string().swap(file);   // its memory is needed
+  std::string().swap(file);  // its memory is needed
   const double read = now();
   if (c.why.empty()) {
     compare(c);
-    log("  asleep: %u stay, %u of them get some fields, %u are others, %u of them for their size and %u for their state, %u were awake, %u were changed", c.asleep, c.given, c.other, c.sizes, c.begun, c.awake, c.unsaved);
+    log("  asleep: %u stay, %u of them get some fields, %u are others, %u of them for their size and %u for their state, %u were awake, %u were changed",
+        c.asleep, c.given, c.other, c.sizes, c.begun, c.awake, c.unsaved);
   }
   if (c.why.empty() && c.renewed > c.entries.size() / Share) c.why = "too much has changed";
   if (!c.why.empty()) {
@@ -2380,8 +2543,9 @@ bool takeOver(int number) {
   }
 
   for (auto& [point, saved] : places) {
-    const auto found = std::lower_bound(c.points.begin(), c.points.end(), blocks::Point{point->name.ToChar()});
-    if (found == c.points.end() || std::strcmp(found->name, point->name.ToChar())) return log("the point %s is not in slot %d, the engine loads it", point->name.ToChar(), number), false;
+    const auto found = std::lower_bound(c.points.begin(), c.points.end(), blocks::Point{ point->name.ToChar() });
+    if (found == c.points.end() || std::strcmp(found->name, point->name.ToChar()))
+      return log("the point %s is not in slot %d, the engine loads it", point->name.ToChar(), number), false;
     std::memcpy(&saved, found->place, sizeof(saved));
   }
 
@@ -2404,7 +2568,7 @@ bool takeOver(int number) {
     if (e.parent == -2 && !e.renew) {
       Asleep& a = asleep[i] = std::move(sleepers[old]);
       keepInstance(static_cast<oCNpc*>(e.vob), a.as);
-      a.other |= originals.count(i) != 0;   // also when it got its fields with the load before
+      a.other |= originals.count(i) != 0;  // also when it got its fields with the load before
     }
     if (e.vob && flames.count(old)) {
       blocks::Vob light;
@@ -2423,8 +2587,8 @@ bool takeOver(int number) {
   for (size_t i = c.split.layout.numberAt; i < head.size() && head[i] != '\n'; ++i) head[i] = i == c.split.layout.numberAt ? '0' : ' ';
   worldId = c.split.layout.world;
   spawns.clear();
-  for (const blocks::Spawn& s : c.split.spawns) spawns.push_back({s.npc, zVEC3(s.pos[0], s.pos[1], s.pos[2]), s.timer});
-  static auto& types = *new std::vector<std::unique_ptr<blocks::Type>>;   // the blocks name them, and another thread may still write them when the game ends
+  for (const blocks::Spawn& s : c.split.spawns) spawns.push_back({ s.npc, zVEC3(s.pos[0], s.pos[1], s.pos[2]), s.timer });
+  static auto& types = *new std::vector<std::unique_ptr<blocks::Type>>;  // the blocks name them, and another thread may still write them when the game ends
   types.swap(c.split.types);
   blocks::replace(c.split.blocks);
   sky = place(c.split.sky);
@@ -2435,7 +2599,8 @@ bool takeOver(int number) {
   pen.pause();
   adopted = c.renewed;
   fresh = true;
-  log("slot %d read from its file: %u objects, about %u of them new; read %.1f, compared %.1f, taken over %.1f ms", number, unsigned(entries.size()), adopted, read - start, compared - read, now() - compared);
+  log("slot %d read from its file: %u objects, about %u of them new; read %.1f, compared %.1f, taken over %.1f ms", number, unsigned(entries.size()), adopted,
+      read - start, compared - read, now() - compared);
   return true;
 }
 // After a load of the engine: what it made of the file.
@@ -2444,19 +2609,23 @@ void learnFile(int number) {
   try {
     std::string file = content(writing::folderOf(number) + '/' + writing::saved(homeFile));
     blocks::Split split;
-    struct Free { blocks::Split& split; ~Free() { split.blocks.bytes.release(); } } free{split};
+    struct Free {
+      blocks::Split& split;
+      ~Free() { split.blocks.bytes.release(); }
+    } free{ split };
     if (!blocks::split(file.data(), Word(file.size()), split)) return log("  the file cannot be compared with what the engine made of it");
     std::string().swap(file);
     std::vector<int> parents(blocks::list.size(), blocks::Nobody);
     for (size_t i = 0; i < entries.size(); ++i)
       if (!entries[i].hidden) parents[i] = entries[i].parent;
-    const auto pairs = blocks::match({split.blocks, split.parents}, {blocks::snapshot, parents});
+    const auto pairs = blocks::match({ split.blocks, split.parents }, { blocks::snapshot, parents });
     for (int i = 0; i < int(split.parents.size()); ++i) {
       const int k = pairs.there[i];
       if (k < 0 || !entries[k].vob || (split.parents[i] == -2) != (entries[k].parent == -2)) continue;
       if (entries[k].npc) keepOrder(k, overlays(split.blocks.data(i)));
       if ((entries[k].parent != -2 && !turned(entries[k])) || !blocks::alone(split.blocks, i) || !blocks::alone(blocks::snapshot, k)) continue;
-      remember(entries[k].vob, entries[k].parent == -2, std::string(split.blocks.data(i), split.blocks.list[i].size), std::string(blob.data() + entries[k].from, entries[k].size));
+      remember(entries[k].vob, entries[k].parent == -2, std::string(split.blocks.data(i), split.blocks.list[i].size),
+               std::string(blob.data() + entries[k].from, entries[k].size));
     }
   } catch (const std::bad_alloc&) { return log("no memory to compare the file with what the engine made of it"); }
   size_t bytes = 0;
@@ -2482,14 +2651,16 @@ void checkBlocks(const std::string& file) {
     if (c.equal[i] != All) ++differ, first = unsigned(i);
   const auto seen = std::count_if(entries.begin(), entries.end(), [](const Entry& e) { return !e.hidden && e.vob; });
   if (!c.why.empty()) log("WRONG: the file of the world: %s", c.why.c_str());
-  else if (differ || c.equal.size() != size_t(seen)) log("WRONG: read back, the file has %u objects instead of %u, %u are not as in the snapshot, the first is %u, %s", unsigned(c.equal.size()), unsigned(seen), differ, first, c.entries[first].type->className.ToChar());
+  else if (differ || c.equal.size() != size_t(seen))
+    log("WRONG: read back, the file has %u objects instead of %u, %u are not as in the snapshot, the first is %u, %s", unsigned(c.equal.size()), unsigned(seen),
+        differ, first, c.entries[first].type->className.ToChar());
   else log("the file read back: %u objects, all as in the snapshot", unsigned(seen));
 }
 
 // ---- Hooks
 void objectDeleted(zCObject* o) {
   blocks::deleted(o);
-  if (o == homeNet) homeNet = nullptr, slot = -1;   // made anew without loadWorld(): the snapshot knows points that are gone
+  if (o == homeNet) homeNet = nullptr, slot = -1;  // made anew without loadWorld(): the snapshot knows points that are gone
   if (o == stoodNet) stoodNet = nullptr;
   if (!entries.empty())
     if (const auto found = known.find(o); found != known.end() && found->second < int(entries.size())) {
@@ -2510,12 +2681,12 @@ void __fastcall archiveWorld(oCWorld* world, int edx, zCArchiver& ar) {
 
 // zCWorld::SaveWorld asks for an archive. Without one it leaves out the rest, the file comes from the other thread.
 using Create = zCArchiver*(__fastcall*)(void*, int, const zSTRING&, int, int, int);
-Create create;   // null: the engine writes every savegame
-blocks::Bytes composed;   // mode 2: to be compared with the file of the engine
+Create create;           // null: the engine writes every savegame
+blocks::Bytes composed;  // mode 2: to be compared with the file of the engine
 std::string worldFile;
 
 // The engine puts every fire out before a save and lights it again after it. We just leave the flames out of the archive.
-bool alight;   // they still burn
+bool alight;  // they still burn
 void __fastcall beforeSave(oCMobFire* fire) {
   if (!saving || !writing::on || !create) return virt(fire, 0x120);
   alight = true;
@@ -2532,7 +2703,7 @@ void putOut(oCWorld* world) {
 
 zCArchiver* __fastcall createArchive(void* factory, int edx, const zSTRING& path, int kind, int savegame, int flags) {
   writing::World file;
-  if (mode == 2) extras::slow();   // it moves particles
+  if (mode == 2) extras::slow();  // it moves particles
   if (writing::on && saving && kind == zARC_MODE_BINARY && savegame == 1 && !flags && ogame && ogame->GetGameWorld() && take(ogame->GetGameWorld(), &file)) {
     if (mode != 2) {
       if (writing::begin(std::move(file), path)) return nullptr;
@@ -2558,7 +2729,7 @@ void compareWorld() {
     const size_t date = file.find("\ndate ");
     return date < 200 ? file.erase(date, file.find('\n', date + 1) - date) : file;
   };
-  const std::string composed = dateless({quickload::composed.begin(), quickload::composed.size()}), theirs = dateless(engines);
+  const std::string composed = dateless({ quickload::composed.begin(), quickload::composed.size() }), theirs = dateless(engines);
   Word i = 0;
   const Word size = Word((std::min)(composed.size(), theirs.size()));
   while (i < size && theirs[i] == composed.data()[i]) ++i;
@@ -2571,17 +2742,18 @@ void compareWorld() {
       for (Word k = i > 40 ? i - 40 : 0; k < (std::min)(i + 40, size); ++k) out += k == i ? "[" : "", out += data[k] >= 32 && data[k] < 127 ? data[k] : '.';
       return out;
     };
-    log("WRONG: the file of the world has %u bytes instead of %u, %u differ, the first at %u: '%s' instead of '%s'", unsigned(composed.size()), unsigned(theirs.size()), differ, i, shown(composed.data()).c_str(), shown(theirs.data()).c_str());
+    log("WRONG: the file of the world has %u bytes instead of %u, %u differ, the first at %u: '%s' instead of '%s'", unsigned(composed.size()),
+        unsigned(theirs.size()), differ, i, shown(composed.data()).c_str(), shown(theirs.data()).c_str());
   }
 }
 using Save = void(__fastcall*)(oCGame*, int, int, int);
 Save save;
-bool savedNow;   // in this frame
+bool savedNow;  // in this frame
 void __fastcall writeSavegame(oCGame* game, int edx, int number, int globals) {
-  waitForSaves();   // the engine repeats what a clone did not finish, and must not do that as a part of this save
+  waitForSaves();  // the engine repeats what a clone did not finish, and must not do that as a part of this save
   const double start = now();
   log("saving slot %d, mode %d", number, mode);
-  if (!create || !writing::on || !chosen(true)) {   // the snapshot stays: a load compares it with the file
+  if (!create || !writing::on || !chosen(true)) {  // the snapshot stays: a load compares it with the file
     if (mode == 4) forget();
     save(game, edx, number, globals);
     log("quicksave slot=%d took %.1f ms", number, now() - start);
@@ -2589,7 +2761,7 @@ void __fastcall writeSavegame(oCGame* game, int edx, int number, int globals) {
     return;
   }
   forget();
-  writing::frame();   // the save before this one: its message must not take this snapshot away
+  writing::frame();  // the save before this one: its message must not take this snapshot away
   alight = false;
   if (oCWorld* world = game->GetGameWorld()) writing::expect(number, world->worldFilename);
   saving = writing::whole = true;
@@ -2609,7 +2781,7 @@ using Load = void(__fastcall*)(oCGame*, int, int, int);
 Load load;
 
 bool loadedNow;
-double frameBegan, frameEnd;   // the times of a save and a load outside the engine's functions
+double frameBegan, frameEnd;  // the times of a save and a load outside the engine's functions
 void(__cdecl* nextFrame)();
 // Before the first snapshot: new memory costs more than what is written into it.
 void prepare() {
@@ -2624,9 +2796,9 @@ void prepare() {
   }
   blocks::prepare(Word(objects));
 }
-void __cdecl everyFrame() {   // CGameManager::Run, once in every turn of its loop
+void __cdecl everyFrame() {  // CGameManager::Run, once in every turn of its loop
   prepare();
-  if (!writing::frame()) forget();   // the snapshot is not in the savegame
+  if (!writing::frame()) forget();  // the snapshot is not in the savegame
   writing::announce();
   extras::again = false;
   const double start = now();
@@ -2640,7 +2812,7 @@ void __cdecl everyFrame() {   // CGameManager::Run, once in every turn of its lo
 // A load makes a new zCAICamera, and the old one never lets go of the camera of the last talk. That one counts who talked, the hero as well.
 void forgetTalk(oCGame* game) {
   zCAICamera* const ai = game->GetCameraAI();
-  if (ai && ai->dialogCam && at<zCVob*>(ai, 0x98)) reinterpret_cast<void(__thiscall*)(zCAICamera*)>(0x004B1F30)(ai);   // zCAICamera::ReleaseLastDialogCam
+  if (ai && ai->dialogCam && at<zCVob*>(ai, 0x98)) reinterpret_cast<void(__thiscall*)(zCAICamera*)>(0x004B1F30)(ai);  // zCAICamera::ReleaseLastDialogCam
 }
 
 void __fastcall loadSavegame(oCGame* game, int edx, int number, int globals) {
@@ -2651,13 +2823,14 @@ void __fastcall loadSavegame(oCGame* game, int edx, int number, int globals) {
   const double start = now();
   began = start;
   loadingSlot = globals ? number : -1;
-  keeping = mode && mode != 4 && armed && homeNet && globals && game->GetGameWorld() == home && home->worldFilename == homeFile && chosen(false) && !writing::triggers(number);
+  keeping = mode && mode != 4 && armed && homeNet && globals && game->GetGameWorld() == home && home->worldFilename == homeFile && chosen(false) &&
+            !writing::triggers(number);
   fresh = false;
   adopted = 0;
   if (keeping && (number != slot || !writing::unchanged())) keeping = adopt(number);
   if (keeping) tell(&Part::begin);
   load(game, edx, number, globals);
-  freeLingering();   // the load turned into another one half way
+  freeLingering();  // the load turned into another one half way
   if (keeping) tell(&Part::end);
   if (armed && fresh) {
     slot = number;
@@ -2668,7 +2841,9 @@ void __fastcall loadSavegame(oCGame* game, int edx, int number, int globals) {
   loadingSlot = -1;
   log("load slot=%d took %.1f ms", number, now() - start);
   if (mode == 2 || mode == 4 || mode == 5)
-    if (oCNpc* hero = oCNpc::player) log("  player: %s known=%d references=%d tree=%d", hero->GetObjectName().ToChar(), int(known.count(hero)), hero->refCtr, hero->globalVobTreeNode != nullptr);
+    if (oCNpc* hero = oCNpc::player)
+      log("  player: %s known=%d references=%d tree=%d", hero->GetObjectName().ToChar(), int(known.count(hero)), hero->refCtr,
+          hero->globalVobTreeNode != nullptr);
   loadedNow = true;
   frameEnd = now();
 }
@@ -2678,12 +2853,12 @@ int __fastcall loadWorld(oCWorld* world, int, const zSTRING& name, int kind) {
     const bool done = restore(world);
     freeLingering();
     if (done) {
-      if (adopted > Plenty) take(world, nullptr, true);   // reading and writing changes some objects, and they would be new with every load
+      if (adopted > Plenty) take(world, nullptr, true);  // reading and writing changes some objects, and they would be new with every load
       tell(&Part::restored);
       return 1;
     }
   }
-  if (plan.ready) world->DisposeVobs();   // never seen: the load turned into another one half way
+  if (plan.ready) world->DisposeVobs();  // never seen: the load turned into another one half way
   plan = {};
   keeping = false;
   if (!saving) forget();
@@ -2766,7 +2941,7 @@ void write(Word address, const void* bytes, unsigned count) {
 void* call(Word site, const void* to) {
   const auto* code = reinterpret_cast<unsigned char*>(site);
   void* before = code[0] == 0xE8 ? reinterpret_cast<void*>(site + 5 + *reinterpret_cast<const int*>(code + 1)) : nullptr;
-  unsigned char bytes[5] = {0xE8};
+  unsigned char bytes[5] = { 0xE8 };
   *reinterpret_cast<int*>(bytes + 1) = int(reinterpret_cast<Word>(to) - site - 5);
   write(site, bytes, 5);
   return before;
@@ -2779,22 +2954,23 @@ void start(int wanted, unsigned without) {
   writing::on = extras::on = mode && mode != 4;
   if (!mode) forget();
   if (hooked || !mode) return;
-  const unsigned char loadCall[] = {0x8B, 0xC8, 0xFF, 0x52, 0x10}, cacheCall[] = {0xE8, 0x77, 0xF8, 0xFF, 0xFF};
+  const unsigned char loadCall[] = { 0x8B, 0xC8, 0xFF, 0x52, 0x10 }, cacheCall[] = { 0xE8, 0x77, 0xF8, 0xFF, 0xFF };
   if (std::memcmp(reinterpret_cast<void*>(0x006CA4C8), loadCall, 5) || std::memcmp(reinterpret_cast<void*>(0x006C6A54), cacheCall, 5))
     return log("the load was changed by somebody else");
   // Calls inside CGameManager, the console and level changes keep the other way. Everybody's hooks are in the functions themselves.
   constexpr Word saveCall = 0x0042A5CB, loadCallSite = 0x0042A27D;
-  if (at<unsigned char>(reinterpret_cast<void*>(saveCall), 0) != 0xE8 || at<unsigned char>(reinterpret_cast<void*>(loadCallSite), 0) != 0xE8) return log("the savegame calls were changed");
+  if (at<unsigned char>(reinterpret_cast<void*>(saveCall), 0) != 0xE8 || at<unsigned char>(reinterpret_cast<void*>(loadCallSite), 0) != 0xE8)
+    return log("the savegame calls were changed");
   save = reinterpret_cast<Save>(call(saveCall, &writeSavegame));
   load = reinterpret_cast<Load>(call(loadCallSite, &loadSavegame));
   void** archiveSlot = static_cast<void**>(at<void*>(ogame->GetGameWorld(), 0)) + 1;
   archive = reinterpret_cast<Archive>(*archiveSlot);
   if (at<unsigned char>(reinterpret_cast<void*>(0x00627A74), 0) != 0xE8 || !blocks::hook()) return log("the archive was changed by somebody else");
   traverse = reinterpret_cast<Traverse>(call(0x00627A74, reinterpret_cast<void*>(&writeTree)));
-  extras::hook();   // before the parts: globals wants the call that writes the variables to itself
+  extras::hook();  // before the parts: globals wants the call that writes the variables to itself
   if (writing::hook() && at<unsigned char>(reinterpret_cast<void*>(0x00627DBB), 0) == 0xE8) {
     create = reinterpret_cast<Create>(call(0x00627DBB, reinterpret_cast<void*>(&createArchive)));
-    const unsigned char before[] = {0xFF, 0x90, 0x20, 0x01, 0x00, 0x00}, after[] = {0xFF, 0x90, 0x24, 0x01, 0x00, 0x00}, nothing = 0x90;
+    const unsigned char before[] = { 0xFF, 0x90, 0x20, 0x01, 0x00, 0x00 }, after[] = { 0xFF, 0x90, 0x24, 0x01, 0x00, 0x00 }, nothing = 0x90;
     if (same(0x006C5665, before, 6) && same(0x006C523A, after, 6)) {
       call(0x006C5665, reinterpret_cast<void*>(&beforeSave));
       write(0x006C566A, &nothing, 1);
@@ -2802,24 +2978,25 @@ void start(int wanted, unsigned without) {
       write(0x006C523F, &nothing, 1);
     }
   } else log("the engine writes every savegame");
-  constexpr Word disableSlot = 0x0083D7EC;   // in the table of oCNpc
+  constexpr Word disableSlot = 0x0083D7EC;  // in the table of oCNpc
   disable = *reinterpret_cast<Disable*>(disableSlot);
   void* const watch = reinterpret_cast<void*>(&fallAsleep);
   write(disableSlot, &watch, 4);
   void* const mine = reinterpret_cast<void*>(&archiveWorld);
   write(Word(archiveSlot), &mine, 4);
-  const unsigned char searchCall[] = {0xE8, 0x24, 0xFF, 0xFF, 0xFF};   // in zCModelPrototype::SearchAni
+  const unsigned char searchCall[] = { 0xE8, 0x24, 0xFF, 0xFF, 0xFF };  // in zCModelPrototype::SearchAni
   if (same(0x0058A097, searchCall, 5)) engineSearch = reinterpret_cast<Search>(call(0x0058A097, &quickSearch));
-  const unsigned char controlsCall[] = {0xE8, 0xF6, 0x0E, 0x00, 0x00};   // in oCAniCtrl_Human::InitAnimations
+  const unsigned char controlsCall[] = { 0xE8, 0xF6, 0x0E, 0x00, 0x00 };  // in oCAniCtrl_Human::InitAnimations
   if (same(0x006A4CF5, controlsCall, 5)) engineControls = reinterpret_cast<InitControls>(call(0x006A4CF5, &quickControls));
   // The call of zCInputCallback::GetInput, whoever has it by now; Union took the call before it.
-  if (at<unsigned char>(reinterpret_cast<void*>(0x00425E3A), 0) == 0xE8) nextFrame = reinterpret_cast<void(__cdecl*)()>(call(0x00425E3A, reinterpret_cast<const void*>(&everyFrame)));
+  if (at<unsigned char>(reinterpret_cast<void*>(0x00425E3A), 0) == 0xE8)
+    nextFrame = reinterpret_cast<void(__cdecl*)()>(call(0x00425E3A, reinterpret_cast<const void*>(&everyFrame)));
   writing::frames = nextFrame != nullptr;
   call(0x006CA4C8, &loadWorldSite);
   call(0x006C6A54, &cacheSite);
   // zCVob::ArchivePacked leaves one flag bit as it was on the stack, so equal objects gave different bytes.
-  const unsigned char flags[] = {0x8A, 0x44, 0x24, 0x69, 0x85, 0xC9, 0x0F, 0x9F, 0xC1, 0x32, 0xC8, 0x80, 0xE1, 0x01, 0x32, 0xC1};
-  const unsigned char clean[] = {0x33, 0xC0, 0x85, 0xC9, 0x0F, 0x9F, 0xC0, 0xEB, 0x07, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90};
+  const unsigned char flags[] = { 0x8A, 0x44, 0x24, 0x69, 0x85, 0xC9, 0x0F, 0x9F, 0xC1, 0x32, 0xC8, 0x80, 0xE1, 0x01, 0x32, 0xC1 };
+  const unsigned char clean[] = { 0x33, 0xC0, 0x85, 0xC9, 0x0F, 0x9F, 0xC0, 0xEB, 0x07, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 };
   if (std::memcmp(reinterpret_cast<void*>(0x005FEB0E), flags, 16)) log("the flags of an object are not zeroed");
   else write(0x005FEB0E, clean, 16);
   printable = Print::allowed();

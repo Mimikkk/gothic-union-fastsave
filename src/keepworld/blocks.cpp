@@ -36,14 +36,14 @@ Index::Item& Index::at(void* key) {
     if (it.first == key) return it;
     if (it.first) continue;
     ++filled;
-    it = {key, None, None, 0};
+    it = { key, None, None, 0 };
     return it;
   }
 }
 void Index::grow() {
   std::vector<Item> old;
   old.swap(items);
-  items.assign(old.empty() ? 1u << 18 : old.size() * 2, Item{nullptr, None, None, 0});
+  items.assign(old.empty() ? 1u << 18 : old.size() * 2, Item{ nullptr, None, None, 0 });
   shift = 32;
   for (Word n = Word(items.size()); n > 1; n >>= 1) --shift;
   filled = 0;
@@ -51,20 +51,25 @@ void Index::grow() {
     if (it.first && it.first != Gone) at(it.first) = it;
 }
 void Index::clear() {
-  std::fill(items.begin(), items.end(), Item{nullptr, None, None, 0});
+  std::fill(items.begin(), items.end(), Item{ nullptr, None, None, 0 });
   filled = 0;
 }
 
 namespace {
 // ---- What the archive says about a class, found by the table of virtual functions.
-struct Shape { void* table; const Type* type; bool leaf, plain; void (*own)(zCObject*); };   // own: does what the engine's Archive does
+struct Shape {
+  void* table;
+  const Type* type;
+  bool leaf, plain;
+  void (*own)(zCObject*);
+};  // own: does what the engine's Archive does
 Shape shapes[1024];
-bool knownVob, knownNet;   // the engine's own functions
+bool knownVob, knownNet;  // the engine's own functions
 void vobPart(zCObject* o);
 void netPart(zCObject* net);
 void pointPart(zCObject* point);
 
-const char* text(const void* string) {   // zSTRING
+const char* text(const void* string) {  // zSTRING
   const auto* s = at<const char*>(const_cast<void*>(string), 8);
   return s ? s : "";
 }
@@ -90,7 +95,11 @@ const Shape& shape(zCObject* o) {
     if (s.table) continue;
     const Word archive = at(table, 4);
     const bool plain = knownVob && (archive == 0x005FF140 || archive == 0x0077D380);
-    s = {table, describe(o->_GetClassDef()), archive == 0x00401ED0, plain, plain ? &vobPart : knownNet && archive == 0x007B11D0 ? &netPart : knownNet && archive == 0x007B0260 ? &pointPart : nullptr};
+    s = { table, describe(o->_GetClassDef()), archive == 0x00401ED0, plain,
+          plain                               ? &vobPart
+          : knownNet && archive == 0x007B11D0 ? &netPart
+          : knownNet && archive == 0x007B0260 ? &pointPart
+                                              : nullptr };
     return s;
   }
 }
@@ -99,25 +108,30 @@ const Shape& shape(zCObject* o) {
 struct Out {
   Bytes bytes;
   std::vector<Event> events;
-  int id = Index::None;   // the finished block in it
+  int id = Index::None;  // the finished block in it
 };
 std::vector<std::unique_ptr<Out>> sides;
 bool mainBusy;
 Bytes* to;
 std::vector<Event>* marks;
-Word blockAt;                 // where the current block starts in to
+Word blockAt;  // where the current block starts in to
 int current = Index::None;
-int inside;                   // how many private objects the current block has
-struct Shadow { void* object; int block, local; };
+int inside;  // how many private objects the current block has
+struct Shadow {
+  void* object;
+  int block, local;
+};
 std::vector<Shadow> shadows;  // private objects of an open block that a block inside it holds as well
 std::vector<Word> chunks;     // open ones, by event
 int worldId;                  // the block of the world always waits, the others would have to be moved
 bool odd;
-void* own;                    // the archiver that writes blocks
-void* ownBefore;              // its own functions
+void* own;        // the archiver that writes blocks
+void* ownBefore;  // its own functions
 
-struct Tail { Word from, size, leaf; };   // name of a visual and its chunk, the same for every object that shows it
-std::vector<Tail> tails;                  // by private number; size 0: not there
+struct Tail {
+  Word from, size, leaf;
+};  // name of a visual and its chunk, the same for every object that shows it
+std::vector<Tail> tails;  // by private number; size 0: not there
 Bytes tailBytes;
 
 template <class T> void put(T value) { *reinterpret_cast<T*>(to->add(sizeof(T))) = value; }
@@ -138,7 +152,7 @@ Word begin(const char* name, const char* type, Word typeSize, unsigned short ver
   char* p = to->add(size);
   header(p, name, nameSize, type, typeSize, version, number);
   *reinterpret_cast<Word*>(p) = size;
-  marks->push_back({from - blockAt, id, kind, size});
+  marks->push_back({ from - blockAt, id, kind, size });
   return Word(marks->size()) - 1;
 }
 void finish(Word mark) {
@@ -147,7 +161,7 @@ void finish(Word mark) {
   *reinterpret_cast<Word*>(to->start + blockAt + e.at) = size;
   e.size = size;
 }
-void nothing(const char* name) {   // null, or an object that is never saved
+void nothing(const char* name) {  // null, or an object that is never saved
   if (!*name) name = "%";
   const Word nameSize = Word(std::strlen(name)) + 1;
   char* p = to->add(12 + nameSize);
@@ -168,7 +182,7 @@ void append(Out& side) {
 
 // A private object of the current block. Returns its number.
 int take(Index::Item& it) {
-  if (it.block >= 0 && list[it.block].begun && !list[it.block].size) shadows.push_back({it.first, it.block, it.local});
+  if (it.block >= 0 && list[it.block].begun && !list[it.block].size) shadows.push_back({ it.first, it.block, it.local });
   it.block = current;
   return it.local = ++inside;
 }
@@ -211,7 +225,7 @@ void block(int id, zCObject* o) {
     b.first = firstMark;
     mainBusy = false;
   }
-  if (!mainBusy)   // the ones that waited, and this one
+  if (!mainBusy)  // the ones that waited, and this one
     for (auto& w : sides)
       if (w->id != Index::None && (w.get() == side || list[w->id].size)) append(*w);
   std::tie(to, marks, blockAt, current, inside) = before;
@@ -234,7 +248,10 @@ void object(const char* name, zCObject* o) {
     if (to) begin(name, "\xA7", 2, 0, id == current ? 0 : Base + id, Ref, id);
     return;
   }
-  if (it.block == current) { begin(name, "\xA7", 2, 0, it.local, Ref, id); return; }
+  if (it.block == current) {
+    begin(name, "\xA7", 2, 0, it.local, Ref, id);
+    return;
+  }
   const Word mark = begin(name, s.type->name.c_str(), Word(s.type->name.size()) + 1, s.type->version, take(it), s.leaf ? Leaf : Def, id);
   if (s.leaf) return;
   content(o, s);
@@ -273,18 +290,21 @@ char* packed(char* p, zCVob* vob, bool preset, bool name, bool showsName) {
   *reinterpret_cast<int*>(p) = 1;
   Word* w = reinterpret_cast<Word*>(p + 4);
   for (Word i = 0; i < 6; ++i) *w++ = f(0x7C + 4 * i);
-  for (Word o : {0x48u, 0x58u, 0x68u, 0x3Cu, 0x40u, 0x44u, 0x4Cu, 0x50u, 0x54u, 0x5Cu, 0x60u, 0x64u}) *w++ = f(o);
+  for (Word o : { 0x48u, 0x58u, 0x68u, 0x3Cu, 0x40u, 0x44u, 0x4Cu, 0x50u, 0x54u, 0x5Cu, 0x60u, 0x64u }) *w++ = f(o);
   auto* c = reinterpret_cast<unsigned char*>(w);
   const unsigned flags = b(0x104);
-  c[0] = static_cast<unsigned char>((flags & 1) | (b(0x110) & 3) << 1 | (flags >> 6 & 1) << 3 | (flags >> 7) << 4 | (flags >> 4 & 1) << 5 | (b(0x105) & 3) << 6);
-  c[1] = static_cast<unsigned char>(int(preset) | name << 1 | showsName << 2 | (vob->visual != nullptr) << 3 | (f(0xC0) != 0) << 4 | (f(0xFC) != 0) << 5 | (flags & 8) << 3);
+  c[0] =
+      static_cast<unsigned char>((flags & 1) | (b(0x110) & 3) << 1 | (flags >> 6 & 1) << 3 | (flags >> 7) << 4 | (flags >> 4 & 1) << 5 | (b(0x105) & 3) << 6);
+  c[1] = static_cast<unsigned char>(int(preset) | name << 1 | showsName << 2 | (vob->visual != nullptr) << 3 | (f(0xC0) != 0) << 4 | (f(0xFC) != 0) << 5 |
+                                    (flags & 8) << 3);
   c[2] = static_cast<unsigned char>((b(0xD4) & 3) | (b(0xDC) & 0x1F) << 2 | (b(0x114) & 0x40) << 1);
   std::memcpy(c + 3, &f(0xD8), 4);
   std::memcpy(c + 7, &f(0xD0), 4);
   return p + Packed;
 }
 char* packedEnd(char* p, zCVob* vob) {
-  const float timer = at<float>(vob, 0x100), left = timer < 3.402823466e+38f ? float(double(timer) - double(at<float>(reinterpret_cast<void*>(0x0099B3DC), 0))) : timer;
+  const float timer = at<float>(vob, 0x100),
+              left = timer < 3.402823466e+38f ? float(double(timer) - double(at<float>(reinterpret_cast<void*>(0x0099B3DC), 0))) : timer;
   *p = char(at<unsigned char>(vob, 0x10C) & 3);
   std::memcpy(p + 1, &left, 4);
   return p + 5;
@@ -307,7 +327,7 @@ void vobPart(zCObject* o) {
   if (t) {
     const Word from = to->used;
     std::memcpy(to->add(t->size), shown, t->size);
-    marks->push_back({from + t->leaf - blockAt, known.at(visual).second, Leaf, t->size - t->leaf});
+    marks->push_back({ from + t->leaf - blockAt, known.at(visual).second, Leaf, t->size - t->leaf });
     take(known.at(visual));
   } else {
     if (showsName) puts(shown);
@@ -316,11 +336,12 @@ void vobPart(zCObject* o) {
   if (ai) object("ai", static_cast<zCObject*>(ai));
   if (manager) object("", static_cast<zCObject*>(manager));
   packedEnd(to->add(5), vob);
-  if (at<unsigned char>(vob, 0x104) & 8) reinterpret_cast<void(__thiscall*)(void*, void*)>(0x005B6930)(reinterpret_cast<void*(__thiscall*)(void*)>(0x005FE960)(vob), own);
+  if (at<unsigned char>(vob, 0x104) & 8)
+    reinterpret_cast<void(__thiscall*)(void*, void*)>(0x005B6930)(reinterpret_cast<void*(__thiscall*)(void*)>(0x005FE960)(vob), own);
 }
 
 // zCWayNet::Archive and zCWaypoint::Archive.
-struct Numbered {   // "waypoint0", "waypoint1", ...
+struct Numbered {  // "waypoint0", "waypoint1", ...
   char text[24];
   char* digits;
   explicit Numbered(const char* name) { std::strcpy(text, name), digits = text + std::strlen(name); }
@@ -333,12 +354,12 @@ void netPart(zCObject* o) {
   put(1);
   std::vector<zCObject*> points, ways;
   for (void* n = at<void*>(o, 0x30); n; n = at<void*>(n, 8)) points.push_back(at<zCObject*>(n, 4));
-  points.erase(std::remove_if(points.begin(), points.end(), [](zCObject* p) { return at(p, 0x78) != 0; }), points.end());   // the ones with ways come with them
+  points.erase(std::remove_if(points.begin(), points.end(), [](zCObject* p) { return at(p, 0x78) != 0; }), points.end());  // the ones with ways come with them
   put(int(points.size()));
   Numbered point("waypoint"), left("wayl"), right("wayr");
   for (size_t i = 0; i < points.size(); ++i) object(point(int(i)), points[i]);
   for (void* n = at<void*>(o, 0x38); n; n = at<void*>(n, 4))
-    for (Word end : {0x18u, 0x1Cu}) ways.push_back(at<zCObject*>(at<void*>(n, 0), end));
+    for (Word end : { 0x18u, 0x1Cu }) ways.push_back(at<zCObject*>(at<void*>(n, 0), end));
   put(int(ways.size() / 2));
   for (size_t i = 0; i < ways.size(); ++i) {
     if (i + 8 < ways.size()) known.ahead(ways[i + 8]), _mm_prefetch(reinterpret_cast<const char*>(ways[i + 8]) + 0x40, _MM_HINT_T0);
@@ -364,8 +385,8 @@ void __fastcall archiveVob(zCVob* vob, int, void* ar) {
   takeVobs(true);
 }
 void takeVobs(bool on) {
-  const unsigned char engines[] = {0x56, 0x8B, 0x74, 0x24, 0x08, 0x8B};
-  unsigned char ours[] = {0xE9, 0, 0, 0, 0, 0x8B};
+  const unsigned char engines[] = { 0x56, 0x8B, 0x74, 0x24, 0x08, 0x8B };
+  unsigned char ours[] = { 0xE9, 0, 0, 0, 0, 0x8B };
   *reinterpret_cast<int*>(ours + 1) = reinterpret_cast<int>(&archiveVob) - 0x005FF145;
   if (knownVob && same(0x005FF140, on ? engines : ours, 6)) quickload::write(0x005FF140, on ? ours : engines, 5);
 }
@@ -376,18 +397,25 @@ void content(zCObject* o, const Shape& s) {
 }
 
 // ---- Objects that vobPart() reads alone, on other threads. The names of their visuals are asked for before.
-struct Shown { zCVisual* visual; int id; Tail tail; };
+struct Shown {
+  zCVisual* visual;
+  int id;
+  Tail tail;
+};
 struct Hand {
-  struct Item { int id; Word from, first; };
+  struct Item {
+    int id;
+    Word from, first;
+  };
   Bytes bytes;
   std::vector<Event> events;
   std::vector<Item> items;
   std::vector<zCVisual*> visuals;
   std::thread thread;
 };
-auto& hands = *new std::array<Hand, 4>;   // never destroyed: the game may end while the thread of prepare() was not joined yet
-std::vector<unsigned char> plain;   // by block
-std::vector<Shown> showns;          // a table by visual, does not change while the hands read it
+auto& hands = *new std::array<Hand, 4>;  // never destroyed: the game may end while the thread of prepare() was not joined yet
+std::vector<unsigned char> plain;        // by block
+std::vector<Shown> showns;               // a table by visual, does not change while the hands read it
 std::string shownNames;
 std::atomic<size_t> nextNode;
 Word slotOf(const void* visual) { return (Word(visual) >> 4) * 0x9E3779B1u; }
@@ -396,12 +424,12 @@ const Shown* shownOf(zCVisual* visual) {
   for (Word i = slotOf(visual) >> 8;; ++i)
     if (const Shown& s = showns[i & mask]; s.visual == visual || !s.visual) return s.visual ? &s : nullptr;
 }
-const Shape* knownShape(zCObject* o) {   // any thread
+const Shape* knownShape(zCObject* o) {  // any thread
   void* table = at<void*>(o, 0);
   for (Word i = (Word(table) >> 2) & 1023;; i = (i + 1) & 1023)
     if (shapes[i].table == table || !shapes[i].table) return shapes[i].table ? &shapes[i] : nullptr;
 }
-const std::vector<Node>* treeNodes;   // null: nothing for the hands
+const std::vector<Node>* treeNodes;  // null: nothing for the hands
 zCVob* (*vobOf)(int);
 void look(Hand& hand) {
   const auto& nodes = *treeNodes;
@@ -431,9 +459,10 @@ void fill(Hand& hand) {
       const Type& type = *knownShape(vob)->type;
       const Shown* s = vob->visual ? shownOf(vob->visual) : nullptr;
       const char *preset = presetOf(vob), *name = text(&at<char>(vob, 0x10));
-      const Word presetSize = Word(std::strlen(preset)), nameSize = Word(std::strlen(name)), typeSize = Word(type.name.size()) + 1, tailSize = s ? s->tail.size : 0;
+      const Word presetSize = Word(std::strlen(preset)), nameSize = Word(std::strlen(name)), typeSize = Word(type.name.size()) + 1,
+                 tailSize = s ? s->tail.size : 0;
       const Word size = 12 + typeSize + Packed + (presetSize ? presetSize + 1 : 0) + (nameSize ? nameSize + 1 : 0) + tailSize + 5;
-      hand.items.push_back({id, hand.bytes.used, Word(hand.events.size())});
+      hand.items.push_back({ id, hand.bytes.used, Word(hand.events.size()) });
       char *const start = hand.bytes.add(size), *p = header(start, "%", 2, type.name.c_str(), typeSize, type.version, 0);
       *reinterpret_cast<Word*>(start) = size;
       p = packed(p, vob, presetSize != 0, nameSize != 0, s && s->tail.leaf);
@@ -441,7 +470,7 @@ void fill(Hand& hand) {
       if (nameSize) p = text(p, name, nameSize);
       if (s) {
         std::memcpy(p, shownNames.data() + s->tail.from, tailSize);
-        hand.events.push_back({Word(p - start) + s->tail.leaf, s->id, Leaf, tailSize - s->tail.leaf});
+        hand.events.push_back({ Word(p - start) + s->tail.leaf, s->id, Leaf, tailSize - s->tail.leaf });
       }
       packedEnd(p + tailSize, vob);
     }
@@ -452,11 +481,13 @@ void waitForHands() {
 }
 template <class F> void start(Hand& h, F f) {
   const auto safe = [&h, f] {
-    try { f(); } catch (const std::bad_alloc&) { h.bytes.lost = true; }
+    try {
+      f();
+    } catch (const std::bad_alloc&) { h.bytes.lost = true; }
   };
   try {
     h.thread = std::thread(safe);
-  } catch (const std::system_error&) { safe(); }   // no room for another thread
+  } catch (const std::system_error&) { safe(); }  // no room for another thread
 }
 bool writing;
 void gather() {
@@ -504,27 +535,37 @@ void __fastcall writeObject(void*, const char* name, zCObject* o) { object(name,
 void __fastcall chunkNamed(void*, const char* name, int version) { chunks.push_back(begin(name, "", 1, static_cast<unsigned short>(version), 0, Chunk, 0)); }
 void __fastcall chunkFull(void*, const char*, const char*, int, int) { odd = true; }
 void __fastcall chunkEnd(void*) {
-  if (chunks.empty()) { odd = true; return; }
+  if (chunks.empty()) {
+    odd = true;
+    return;
+  }
   finish(chunks.back());
   chunks.pop_back();
 }
 void __fastcall storeBuffer(void*, const void* v, Word n) { to->append(v, n); }
 void __fastcall storeString(void*, const char* s) { to->append(s, Word(std::strlen(s))); }
-void __fastcall group(void*, const char*) {}   // only editors write these
-int __fastcall refuse0(void*) { odd = true; return 0; }
+void __fastcall group(void*, const char*) {}  // only editors write these
+int __fastcall refuse0(void*) {
+  odd = true;
+  return 0;
+}
 
 void* functions[96];
 }
 
 bool hook() {
-  struct Code { std::uintptr_t address; unsigned size, hash; };
+  struct Code {
+    std::uintptr_t address;
+    unsigned size, hash;
+  };
   // The second piece of ArchivePacked: quickload.cpp changes 16 bytes in front of it.
   knownVob = untouched(0x005FF140, 0xBC, 0x751DF83E) && untouched(0x005FE9D0, 0x13E, 0x8EC8EFB1) && untouched(0x005FEB1E, 0x288, 0x9531E55F);
   if (!knownVob) log("blocks: zCVob::Archive belongs to somebody else");
   knownNet = untouched(0x007B11D0, 0x51C, 0x719A9757) && untouched(0x007B0260, 0x5D, 0x29D6FF6A) && untouched(0x007B3FC0, 0x20, 0x7220BBCA);
   std::memcpy(functions, reinterpret_cast<void*>(0x008319DC), 0x180);
   const auto set = [](Word slot, auto* f) { functions[slot / 4] = reinterpret_cast<void*>(f); };
-  set(0x10, &writeInt), set(0x14, &writeByte), set(0x18, &writeWord), set(0x1C, &writeInt), set(0x20, &writeByte), set(0x24, &writeString), set(0x28, &writeVec3), set(0x2C, &writeColor);
+  set(0x10, &writeInt), set(0x14, &writeByte), set(0x18, &writeWord), set(0x1C, &writeInt), set(0x20, &writeByte), set(0x24, &writeString),
+      set(0x28, &writeVec3), set(0x2C, &writeColor);
   set(0x30, &writeRaw), set(0x34, &writeRaw), set(0x38, &writeEnum), set(0x3C, &writeObject), set(0x40, &writeObject), set(0x44, &writeUnnamed);
   set(0x48, &chunkFull), set(0x4C, &chunkNamed), set(0x50, &chunkEnd), set(0x120, &storeBuffer), set(0x124, &storeString);
   set(0xD8, &refuse0), set(0x108, &refuse0), set(0x12C, &refuse0), set(0x130, &refuse0), set(0x54, &group), set(0x58, &group);
@@ -535,7 +576,7 @@ void prepare(Word objects) {
   waitForHands();
   if (bytes.room) return;
   start(hands[0], [objects] {
-    bytes.reserve(objects * 260);   // what they take in Archolos, and a little more
+    bytes.reserve(objects * 260);  // what they take in Archolos, and a little more
     for (Word i = 0; bytes.start && i < bytes.room; i += 4096) bytes.start[i] = 0;
     events.resize(objects * 2);
     events.clear();
@@ -580,14 +621,14 @@ void replace(Blocks& other) {
 static void __fastcall swapVisual(zCVob* vob, int, zCVisual* visual) {
   if (vob->visual == visual) return;
   if (visual) ++visual->refCtr;
-  if (vob->visual) --vob->visual->refCtr;   // the caller holds one more
+  if (vob->visual) --vob->visual->refCtr;  // the caller holds one more
   vob->visual = visual;
-  at(vob, 0x104) = (at(vob, 0x104) & ~1u) | (visual != nullptr);   // showVisual
+  at(vob, 0x104) = (at(vob, 0x104) & ~1u) | (visual != nullptr);  // showVisual
 }
 void keepVisuals(bool on) {
   static void* before[2];
   void* const swap = reinterpret_cast<void*>(&swapVisual);
-  const Word slots[] = {0x0083C804 + 0x50, 0x0083D724 + 0x50};   // SetVisual of oCItem and oCNpc
+  const Word slots[] = { 0x0083C804 + 0x50, 0x0083D724 + 0x50 };  // SetVisual of oCItem and oCNpc
   for (int i = 0; i < 2; ++i) {
     void* const now = at<void*>(reinterpret_cast<void*>(slots[i]), 0);
     if (on == (now == swap)) continue;
@@ -638,7 +679,7 @@ void beside() {
       if (s.visual == visual) return;
       if (s.visual) continue;
       const Tail* t = tail(visual);
-      s = {visual, t ? known.at(visual).second : 0, t ? *t : Tail{}};
+      s = { visual, t ? known.at(visual).second : 0, t ? *t : Tail{} };
       return;
     }
   };
@@ -649,7 +690,7 @@ void beside() {
     if (!plain[n.id]) continue;
     zCVob* vob = vobOf(n.id);
     const Shown* s = vob->visual ? shownOf(vob->visual) : nullptr;
-    if (vob->visual && (!s || !s->tail.size)) plain[n.id] = 0;   // a visual with content, or no memory to note it
+    if (vob->visual && (!s || !s->tail.size)) plain[n.id] = 0;  // a visual with content, or no memory to note it
     else list[n.id].begun = true, list[n.id].type = knownShape(vob)->type;
   }
   writing = true;
@@ -659,7 +700,7 @@ void beside() {
 void write(int id, zCObject* o) {
   if (!list[id].begun && !list[id].hidden) block(id, o);
 }
-void tree() { marks->push_back({to->used - blockAt, 0, Tree, 0}); }
+void tree() { marks->push_back({ to->used - blockAt, 0, Tree, 0 }); }
 bool close(zCArchiverGeneric* ar) {
   gather();
   takeVobs(false);
@@ -679,11 +720,11 @@ void abandon() {
   own = nullptr;
 }
 void deleted(zCObject* o) {
-  if (treeNodes && known.find(o)) {   // the hands may be reading it
+  if (treeNodes && known.find(o)) {  // the hands may be reading it
     waitForHands();
     if (!writing) treeNodes = nullptr;
   }
   if (!own) return;
-  if (Index::Item& it = known.at(o); it.second < 0) it = {o, Index::None, Index::None, 0};   // the next one at this address is another object
+  if (Index::Item& it = known.at(o); it.second < 0) it = { o, Index::None, Index::None, 0 };  // the next one at this address is another object
 }
 }

@@ -9,8 +9,8 @@ Trouble g_trouble;
 
 namespace {
 // In the .old folder. Without one of them the folder is a copy of the player, and nobody touches it.
-constexpr const char* kUnfinished = "\\unfinished.tmp";   // the new savegame is not complete yet
-constexpr const char* kFinished = "\\finished.tmp";       // it is, and the older one is on its way to previous-
+constexpr const char* kUnfinished = "\\unfinished.tmp";  // the new savegame is not complete yet
+constexpr const char* kFinished = "\\finished.tmp";      // it is, and the older one is on its way to previous-
 bool IsMarker(const char* name) { return !strcmp(name, kUnfinished + 1) || !strcmp(name, kFinished + 1); }
 
 // each: false stops. Returns whether the folder could be read
@@ -52,7 +52,8 @@ bool Fail(const char* step) {
 // From here on the new savegame counts.
 bool Finish(const std::string& old) {
   return Stubborn([&] {
-    return MoveFileA((old + kUnfinished).c_str(), (old + kFinished).c_str()) || Gone() || (GetLastError() == ERROR_ALREADY_EXISTS && DeleteFileA((old + kUnfinished).c_str()));
+    return MoveFileA((old + kUnfinished).c_str(), (old + kFinished).c_str()) || Gone() ||
+           (GetLastError() == ERROR_ALREADY_EXISTS && DeleteFileA((old + kUnfinished).c_str()));
   });
 }
 
@@ -91,16 +92,22 @@ State SavedSince(const std::string& folder) {
   constexpr unsigned long long kClearly = 2 * 60 * 10000000ull;
   unsigned long long begun = 0, newest = 0;
   unsigned before = 0;
-  if (!Files(folder + ".old", [&](const WIN32_FIND_DATAA& f) {
-        if (!strcmp(f.cFileName, kUnfinished + 1)) begun = TimeOf(f);
-        return true;
-      }) || !begun) return S_UNKNOWN;
-  if (!Files(folder, [&](const WIN32_FIND_DATAA& f) {
-        if (!InEverySave(f.cFileName)) return true;   // a copy of another world may keep its time, and the clock may have been ahead then
-        newest = (std::max)(newest, TimeOf(f));
-        before += TimeOf(f) < begun;
-        return true;
-      }) && Exists(folder)) return S_UNKNOWN;
+  if (!Files(folder + ".old",
+             [&](const WIN32_FIND_DATAA& f) {
+               if (!strcmp(f.cFileName, kUnfinished + 1)) begun = TimeOf(f);
+               return true;
+             }) ||
+      !begun)
+    return S_UNKNOWN;
+  if (!Files(folder,
+             [&](const WIN32_FIND_DATAA& f) {
+               if (!InEverySave(f.cFileName)) return true;  // a copy of another world may keep its time, and the clock may have been ahead then
+               newest = (std::max)(newest, TimeOf(f));
+               before += TimeOf(f) < begun;
+               return true;
+             }) &&
+      Exists(folder))
+    return S_UNKNOWN;
   return newest > begun + kClearly || before == 3 ? S_THERE : S_MISSING;
 }
 
@@ -109,7 +116,7 @@ bool Settle(const std::string& folder) {
   const std::string old = folder + ".old";
   const State marker = StateOf(old + kUnfinished), since = marker == S_THERE ? SavedSince(folder) : S_MISSING;
   if (since == S_THERE || (marker == S_MISSING && StateOf(old + kFinished) == S_THERE)) Retire(folder);
-  else if (marker == S_MISSING) RemoveDirectoryA(old.c_str());   // only works when it is empty: the last step of RemoveEmpty
+  else if (marker == S_MISSING) RemoveDirectoryA(old.c_str());  // only works when it is empty: the last step of RemoveEmpty
   if (marker != S_THERE || since != S_MISSING) return false;
   BringBack(folder);
   return true;
@@ -120,7 +127,7 @@ bool Protect(const std::string& folder) {
   const std::string old = folder + ".old";
   if (Exists(old)) Settle(folder);
   if (Exists(old)) {
-    Finish(old);   // the game writes into the slot now, and that must not be taken back later
+    Finish(old);  // the game writes into the slot now, and that must not be taken back later
     return false;
   }
   if (!Exists(folder) && !CreateDirectoryA(folder.c_str(), nullptr)) return false;
@@ -148,7 +155,7 @@ void Renew(const std::string& folder) {
     HANDLE marker = CreateFileA((folder + ".old" + kUnfinished).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     if (marker == INVALID_HANDLE_VALUE) return false;
     DWORD done = 0;
-    WriteFile(marker, "2", 1, &done, nullptr);   // a new time, see SavedSince
+    WriteFile(marker, "2", 1, &done, nullptr);  // a new time, see SavedSince
     CloseHandle(marker);
     return true;
   });
@@ -156,10 +163,12 @@ void Renew(const std::string& folder) {
 
 bool Store(const std::string& path, const void* data, unsigned size) {
   HANDLE file = INVALID_HANDLE_VALUE;
-  Stubborn([&] {
-    file = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
-    return file != INVALID_HANDLE_VALUE || !Held();
-  }, 8);
+  Stubborn(
+      [&] {
+        file = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+        return file != INVALID_HANDLE_VALUE || !Held();
+      },
+      8);
   if (file == INVALID_HANDLE_VALUE) return Fail("a new file");
   DWORD done = 0;
   const bool ok = (WriteFile(file, data, size, &done, nullptr) && done == size) || Fail("writing");
@@ -170,17 +179,19 @@ bool CopyRest(const std::string& from, const std::string& folder, const std::vec
   bool ok = true;
   const bool read = Files(from, [&](const WIN32_FIND_DATAA& f) {
     bool leave = (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || IsMarker(f.cFileName);
-    for (const std::string& name : files) leave = leave || !_stricmp(f.cFileName, name.c_str());   // Complete has to miss them
+    for (const std::string& name : files) leave = leave || !_stricmp(f.cFileName, name.c_str());  // Complete has to miss them
     if (leave) return true;
     const std::string to = folder + '\\' + f.cFileName;
     bool copied = false;
     DWORD error = 0;
-    Stubborn([&] {
-      copied = CopyFileA((from + '\\' + f.cFileName).c_str(), to.c_str(), TRUE) != 0;
-      const bool again = !copied && Held();
-      error = GetLastError();
-      return !again || Exists(to);   // a second try must not take the half of a first one for a file of this save
-    }, 8);
+    Stubborn(
+        [&] {
+          copied = CopyFileA((from + '\\' + f.cFileName).c_str(), to.c_str(), TRUE) != 0;
+          const bool again = !copied && Held();
+          error = GetLastError();
+          return !again || Exists(to);  // a second try must not take the half of a first one for a file of this save
+        },
+        8);
     if (copied) copies++;
     else if (error != ERROR_FILE_EXISTS) SetLastError(error), ok = Fail("a copy");
     return true;
@@ -189,32 +200,34 @@ bool CopyRest(const std::string& from, const std::string& folder, const std::vec
 }
 
 bool Complete(const std::string& folder, const std::vector<std::string>& files) {
-  return Stubborn([&] {
-    size_t count = 0;
-    const char* bad = nullptr;
-    DWORD error = 0;
-    const bool read = Files(folder, [&](const WIN32_FIND_DATAA& f) {
-      const std::string path = folder + '\\' + f.cFileName;
-      HANDLE file = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-      if (file != INVALID_HANDLE_VALUE) {   // otherwise somebody reads it, so it is there
-        if (!FlushFileBuffers(file)) bad = "flushing", error = GetLastError();
-        CloseHandle(file);
-      }
-      WIN32_FILE_ATTRIBUTE_DATA now{};   // the size in the list of a folder may be an older one
-      for (const std::string& name : files)
-        if (!_stricmp(f.cFileName, name.c_str()) && GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &now) && now.nFileSizeLow) count++;
-      return true;
-    });
-    if (read && !bad && count == files.size()) return true;
-    SetLastError(bad ? error : (DWORD)count);
-    return Fail(!read ? "the folder of the slot" : bad ? bad : "files of the game, there are");
-  }, 8);
+  return Stubborn(
+      [&] {
+        size_t count = 0;
+        const char* bad = nullptr;
+        DWORD error = 0;
+        const bool read = Files(folder, [&](const WIN32_FIND_DATAA& f) {
+          const std::string path = folder + '\\' + f.cFileName;
+          HANDLE file = CreateFileA(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+          if (file != INVALID_HANDLE_VALUE) {  // otherwise somebody reads it, so it is there
+            if (!FlushFileBuffers(file)) bad = "flushing", error = GetLastError();
+            CloseHandle(file);
+          }
+          WIN32_FILE_ATTRIBUTE_DATA now{};  // the size in the list of a folder may be an older one
+          for (const std::string& name : files)
+            if (!_stricmp(f.cFileName, name.c_str()) && GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &now) && now.nFileSizeLow) count++;
+          return true;
+        });
+        if (read && !bad && count == files.size()) return true;
+        SetLastError(bad ? error : (DWORD)count);
+        return Fail(!read ? "the folder of the slot" : bad ? bad : "files of the game, there are");
+      },
+      8);
 }
 
 void BringBack(const std::string& folder) {
   const std::string old = folder + ".old";
-  if (!Exists(old)) return;   // it is the previous one already, so the new one counts
-  if (!RemoveFolder(folder) || RemoveEmpty(old)) return;   // the marker is still there, so Repair tries again
+  if (!Exists(old)) return;                               // it is the previous one already, so the new one counts
+  if (!RemoveFolder(folder) || RemoveEmpty(old)) return;  // the marker is still there, so Repair tries again
   if (Stubborn([&] { return MoveFileA(old.c_str(), folder.c_str()); })) DeleteFileA((folder + kUnfinished).c_str());
 }
 
@@ -243,11 +256,12 @@ std::vector<Left> Repair(const std::string& saves) {
   std::vector<Left> left;
   Files(saves, [&](const WIN32_FIND_DATAA& f) {
     const std::string name = f.cFileName;
-    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY && name.size() > 4 && !_stricmp(name.c_str() + name.size() - 4, ".old")) left.push_back({ saves + '\\' + name.substr(0, name.size() - 4), false });
+    if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY && name.size() > 4 && !_stricmp(name.c_str() + name.size() - 4, ".old"))
+      left.push_back({ saves + '\\' + name.substr(0, name.size() - 4), false });
     return true;
   });
   for (auto& slot : left) slot.unfinished = Settle(slot.folder);
   return left;
 }
 
-} // namespace Slots
+}  // namespace Slots

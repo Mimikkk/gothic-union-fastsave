@@ -35,10 +35,12 @@ static unsigned Blend(unsigned a, unsigned b, int part, int of) {
 static void Block(const unsigned char* p, int kind, unsigned out[16]) {
   unsigned char alpha[16];
   memset(alpha, 255, sizeof(alpha));
-  if (kind == 3) for (int i = 0; i < 16; i++) alpha[i] = (unsigned char)((p[i / 2] >> (i & 1) * 4 & 15) * 17);
+  if (kind == 3)
+    for (int i = 0; i < 16; i++) alpha[i] = (unsigned char)((p[i / 2] >> (i & 1) * 4 & 15) * 17);
   if (kind == 5) {
     unsigned char a[8] = { p[0], p[1] };
-    for (int i = 2; i < 8; i++) a[i] = (unsigned char)(p[0] > p[1] ? ((8 - i) * p[0] + (i - 1) * p[1]) / 7 : i < 6 ? ((6 - i) * p[0] + (i - 1) * p[1]) / 5 : i == 6 ? 0 : 255);
+    for (int i = 2; i < 8; i++)
+      a[i] = (unsigned char)(p[0] > p[1] ? ((8 - i) * p[0] + (i - 1) * p[1]) / 7 : i < 6 ? ((6 - i) * p[0] + (i - 1) * p[1]) / 5 : i == 6 ? 0 : 255);
     unsigned long long bits = 0;
     memcpy(&bits, p + 2, 6);
     for (int i = 0; i < 16; i++) alpha[i] = a[bits >> i * 3 & 7];
@@ -74,24 +76,34 @@ static bool ReadTexture(const std::string& name, Picture& out) {
   if (kind) size = (size_t)((w + 3) / 4) * ((h + 3) / 4) * (kind == 1 ? 8 : 16);
   else if (format == 6 || format == 7) size = (size_t)w * h * 2;
   else if (format >= 0 && format <= 3) size = (size_t)w * h * 4;
-  if (!size || data.size() < 36 + size) { Diag::Log("LoadNotice: the font has the unknown format %d", format); return false; }
+  if (!size || data.size() < 36 + size) {
+    Diag::Log("LoadNotice: the font has the unknown format %d", format);
+    return false;
+  }
   // the largest size is the last one
   const unsigned char* p = data.data() + data.size() - size;
-  out.w = w; out.h = h;
+  out.w = w;
+  out.h = h;
   out.argb.assign((size_t)w * h, 0);
   if (kind) {
-    for (int y = 0; y < h; y += 4) for (int x = 0; x < w; x += 4, p += kind == 1 ? 8 : 16) {
-      unsigned pixels[16];
-      Block(p, kind, pixels);
-      for (int i = 0; i < 16; i++) if (x + i % 4 < w && y + i / 4 < h) out.argb[(size_t)(y + i / 4) * w + x + i % 4] = pixels[i];
-    }
+    for (int y = 0; y < h; y += 4)
+      for (int x = 0; x < w; x += 4, p += kind == 1 ? 8 : 16) {
+        unsigned pixels[16];
+        Block(p, kind, pixels);
+        for (int i = 0; i < 16; i++)
+          if (x + i % 4 < w && y + i / 4 < h) out.argb[(size_t)(y + i / 4) * w + x + i % 4] = pixels[i];
+      }
     return true;
   }
   for (size_t i = 0; i < out.argb.size(); i++) {
     unsigned v = 0;
-    if (format == 6) { const unsigned s = ((const unsigned short*)p)[i]; v = (s >> 12) * 17 << 24 | (s >> 8 & 15) * 17 << 16 | (s >> 4 & 15) * 17 << 8 | (s & 15) * 17; }
-    else if (format == 7) { const unsigned s = ((const unsigned short*)p)[i]; v = (s >> 15) * 255u << 24 | (s >> 10 & 31) * 255 / 31 << 16 | (s >> 5 & 31) * 255 / 31 << 8 | (s & 31) * 255 / 31; }
-    else {
+    if (format == 6) {
+      const unsigned s = ((const unsigned short*)p)[i];
+      v = (s >> 12) * 17 << 24 | (s >> 8 & 15) * 17 << 16 | (s >> 4 & 15) * 17 << 8 | (s & 15) * 17;
+    } else if (format == 7) {
+      const unsigned s = ((const unsigned short*)p)[i];
+      v = (s >> 15) * 255u << 24 | (s >> 10 & 31) * 255 / 31 << 16 | (s >> 5 & 31) * 255 / 31 << 8 | (s & 31) * 255 / 31;
+    } else {
       const unsigned char* c = p + i * 4;
       static const int order[4][4] = { { 2, 1, 0, 3 }, { 0, 1, 2, 3 }, { 3, 2, 1, 0 }, { 1, 2, 3, 0 } };
       const int* o = order[format];
@@ -128,12 +140,13 @@ bool SignFont_Text(const char* text, Picture& out) {
     const unsigned char n = (unsigned char)*c;
     const float w = g_font->width[n] * g_scale, h = g_font->height * g_scale;
     const float u = g_font->fontuv1[n][0] * g_letters.w, v = g_font->fontuv1[n][1] * g_letters.h;
-    for (int y = 0; y < out.h; y++) for (int x = (int)left; x < out.w; x++) {
-      const float px = x + 0.5f - left, py = y + 0.5f;
-      if (px < 0 || px >= w || py >= h) continue;
-      const unsigned pixel = Letter(u + px / g_scale - 0.5f, v + py / g_scale - 0.5f);
-      if (pixel >> 24) out.argb[(size_t)y * out.w + x] = pixel;
-    }
+    for (int y = 0; y < out.h; y++)
+      for (int x = (int)left; x < out.w; x++) {
+        const float px = x + 0.5f - left, py = y + 0.5f;
+        if (px < 0 || px >= w || py >= h) continue;
+        const unsigned pixel = Letter(u + px / g_scale - 0.5f, v + py / g_scale - 0.5f);
+        if (pixel >> 24) out.argb[(size_t)y * out.w + x] = pixel;
+      }
     left += w + g_scale;
   }
   return true;
@@ -147,7 +160,10 @@ bool SignFont_Read(zCView* view, int screenHeight, SignFont& out) {
     g_font = font;
     std::string name = font->name.ToChar() ? font->name.ToChar() : "";
     name = name.substr(0, name.find_last_of('.')) + "-C.TEX";
-    if (!ReadTexture(name, g_letters)) { g_letters = Picture{}; Diag::Log("LoadNotice: %s cannot be read, using a font of Windows", name.c_str()); }
+    if (!ReadTexture(name, g_letters)) {
+      g_letters = Picture{};
+      Diag::Log("LoadNotice: %s cannot be read, using a font of Windows", name.c_str());
+    }
   }
   out.height = view->FontY() * screenHeight / 8192.0f;
   if (out.height < 4) out.height = (float)font->height;
@@ -158,13 +174,19 @@ bool SignFont_Read(zCView* view, int screenHeight, SignFont& out) {
   Picture dot;
   if (SignFont_Text(".", dot)) {
     float sum = 0, sx = 0, sy = 0;
-    for (int y = 0; y < dot.h; y++) for (int x = 0; x < dot.w; x++) {
-      const float a = (float)(dot.argb[(size_t)y * dot.w + x] >> 24) * (dot.argb[(size_t)y * dot.w + x] >> 8 & 255);
-      sum += a; sx += a * (x + 0.5f); sy += a * (y + 0.5f);
+    for (int y = 0; y < dot.h; y++)
+      for (int x = 0; x < dot.w; x++) {
+        const float a = (float)(dot.argb[(size_t)y * dot.w + x] >> 24) * (dot.argb[(size_t)y * dot.w + x] >> 8 & 255);
+        sum += a;
+        sx += a * (x + 0.5f);
+        sy += a * (y + 0.5f);
+      }
+    if (sum > 0) {
+      out.dotX = sx / sum;
+      out.dotY = sy / sum;
     }
-    if (sum > 0) { out.dotX = sx / sum; out.dotY = sy / sum; }
   }
   return true;
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

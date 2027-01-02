@@ -12,11 +12,15 @@ using namespace Gothic_II_Addon;
 namespace quickload {
 namespace {
 using Box = oCRtnManager::TRtn_WayBox;
-struct Node { void* compare; Box* box; Node* next; };   // zCListSort; the head has no box
+struct Node {
+  void* compare;
+  Box* box;
+  Node* next;
+};  // zCListSort; the head has no box
 using Init = void(__fastcall*)(oCRtnManager*);
 Init engine;
-constexpr Word Site = 0x006C0D1C;   // the jump at the end of oCGame::NpcInit
-constexpr Word Lists[3] = {0x2C, 0x38, 0x44};
+constexpr Word Site = 0x006C0D1C;  // the jump at the end of oCGame::NpcInit
+constexpr Word Lists[3] = { 0x2C, 0x38, 0x44 };
 
 float start(const Box* box, int axis) { return (&box->bbox.mins.n[0])[axis]; }
 
@@ -102,7 +106,7 @@ void __fastcall initWayBoxes(oCRtnManager* manager) {
     Node* before = &at<Node>(manager, Lists[k]);
     for (Box* box : sorted(fresh, k)) {
       while (before->next && start(before->next->box, k) < start(box, k)) before = before->next;
-      auto* node = reinterpret_cast<Node*(__thiscall*)(void*)>(0x005664E0)(reinterpret_cast<void*>(0x008D83B4));   // zCMemPoolBase::Alloc
+      auto* node = reinterpret_cast<Node*(__thiscall*)(void*)>(0x005664E0)(reinterpret_cast<void*>(0x008D83B4));  // zCMemPoolBase::Alloc
       node->box = made[box];
       node->next = before->next;
       before = before->next = node;
@@ -113,7 +117,7 @@ void __fastcall initWayBoxes(oCRtnManager* manager) {
 
 bool hook() {
   static_assert(sizeof(Box) == 0x20 && sizeof(Node) == 12, "layout of oCRtnManager");
-  const unsigned char tail[] = {0xE9, 0x0F, 0x58, 0x0B, 0x00};   // to oCRtnManager::InitWayBoxes
+  const unsigned char tail[] = { 0xE9, 0x0F, 0x58, 0x0B, 0x00 };  // to oCRtnManager::InitWayBoxes
   if (!same(Site, tail, 5)) return false;
   engine = reinterpret_cast<Init>(0x00776530);
   const int distance = int(reinterpret_cast<Word>(&initWayBoxes) - Site - 5);
@@ -122,5 +126,5 @@ bool hook() {
 }
 }
 
-const Part ways{"ways", hook};
+const Part ways{ "ways", hook };
 }

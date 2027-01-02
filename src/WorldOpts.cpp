@@ -31,7 +31,8 @@ namespace GOTHIC_ENGINE {
 #define AT(T, p, off) (*(T*)((char*)(p) + (off)))
 
 // the engine's own allocator: whatever we allocate here is freed by the engine and the other way round
-static void* const kNew = (void*)ENG(0x00565F50, 0x0054EBA0), * const kDelete = (void*)ENG(0x00565F60, 0x0054EBB0), * const kNewArr = (void*)ENG(0x00565F70, 0x0054EBC0), * const kDeleteArr = (void*)ENG(0x00565F80, 0x0054EBD0);
+static void *const kNew = (void*)ENG(0x00565F50, 0x0054EBA0), *const kDelete = (void*)ENG(0x00565F60, 0x0054EBB0),
+                   *const kNewArr = (void*)ENG(0x00565F70, 0x0054EBC0), *const kDeleteArr = (void*)ENG(0x00565F80, 0x0054EBD0);
 static void* ENew(unsigned n) { return ((void*(__cdecl*)(unsigned))kNew)(n); }
 static void EDelete(void* p) { ((void(__cdecl*)(void*))kDelete)(p); }
 static void* ENewArr(unsigned n) { return ((void*(__cdecl*)(unsigned))kNewArr)(n); }
@@ -50,11 +51,14 @@ void __fastcall ClearLightCache_h(void* cache, void* edx) {
   if (Active(OPT_LightCache) && AT(int, cache, 0x24) == 0) {
     S.cacheSkipped++;
     if (g_optMode[OPT_LightCache] != 3) return;
-    void* table = (char*)cache + 0x10;                  // verify: no slot may be in use
-    typedef int*(__thiscall* SlotFn)(void*, unsigned);
+    void* table = (char*)cache + 0x10;  // verify: no slot may be in use
+    typedef int*(__thiscall * SlotFn)(void*, unsigned);
     SlotFn slot = (SlotFn)(*(void***)table)[0x18 / 4];
     for (unsigned i = 0, n = AT(unsigned, table, 8); i < n; i++)
-      if (*slot(table, i) < 0) { if (S.cacheBad++ < 20) Diag::Log("!!! FastLightCache: the table says it is empty but slot %u is in use", i); break; }
+      if (*slot(table, i) < 0) {
+        if (S.cacheBad++ < 20) Diag::Log("!!! FastLightCache: the table says it is empty but slot %u is in use", i);
+        break;
+      }
   }
   Hook_ClearLightCache(cache, edx);
 }
@@ -66,10 +70,10 @@ void __fastcall ClearLightCache_h(void* cache, void* edx) {
 // Only answered here: the page asked for last, inside the writable data of Gothic2.exe, with the same protection.
 // =====================================================================================================
 static const unsigned kDataBegin = ENG(0x0088C000, 0x00828000), kDataEnd = ENG(0x00ABD000, 0x009E0000);
-static volatile unsigned g_vpPage = 0;                  // page known to be PAGE_EXECUTE_READWRITE
+static volatile unsigned g_vpPage = 0;  // page known to be PAGE_EXECUTE_READWRITE
 
 typedef BOOL(WINAPI* ProtectFn)(void*, SIZE_T, DWORD, DWORD*);
-static BOOL RealProtect(void* p, SIZE_T n, DWORD prot, DWORD* old) {   // not the hook's trampoline: Detours calls us before it exists
+static BOOL RealProtect(void* p, SIZE_T n, DWORD prot, DWORD* old) {  // not the hook's trampoline: Detours calls us before it exists
   static ProtectFn f = (ProtectFn)GetProcAddress(GetModuleHandleA("kernelbase.dll"), "VirtualProtect");
   return f(p, n, prot, old);
 }
@@ -81,15 +85,20 @@ BOOL WINAPI Protect_h(void* p, SIZE_T n, DWORD prot, DWORD* old) {
   bool onePage = n > 0 && n <= 0x1000 && ((a + (unsigned)n - 1) & ~0xFFFu) == page && page >= kDataBegin && page < kDataEnd;
   if (onePage && prot == PAGE_EXECUTE_READWRITE && page == g_vpPage && old && g_optOn[OPT_Protect] && IsMainThread()) {
     S.protectSkipped++;
-    if (g_optMode[OPT_Protect] != 3) { *old = PAGE_EXECUTE_READWRITE; return TRUE; }
+    if (g_optMode[OPT_Protect] != 3) {
+      *old = PAGE_EXECUTE_READWRITE;
+      return TRUE;
+    }
     BOOL r = RealProtect(p, n, prot, old);
-    if (!r || *old != PAGE_EXECUTE_READWRITE) { if (S.protectBad++ < 20) Diag::Log("!!! FastProtect: page %08X had protection %X", page, old ? *old : 0); }
+    if (!r || *old != PAGE_EXECUTE_READWRITE) {
+      if (S.protectBad++ < 20) Diag::Log("!!! FastProtect: page %08X had protection %X", page, old ? *old : 0);
+    }
     return r;
   }
   BOOL r = RealProtect(p, n, prot, old);
   DWORD err = GetLastError();
   if (onePage && prot == PAGE_EXECUTE_READWRITE) g_vpPage = r ? page : 0;
-  else if (a < kDataEnd && a + n > kDataBegin) g_vpPage = 0;           // anything else in there: forget
+  else if (a < kDataEnd && a + n > kDataBegin) g_vpPage = 0;  // anything else in there: forget
   SetLastError(err);
   return r;
 }
@@ -103,23 +112,43 @@ BOOL WINAPI Protect_h(void* p, SIZE_T n, DWORD prot, DWORD* old) {
 //   set: 97 chains of { polygon, value, chain number, next }, new elements in front
 // =====================================================================================================
 static const int kChains = 0x61;
-struct LightHash { size_t operator()(const LightKey& k) const { unsigned h = 2166136261u; for (unsigned i = 0; i < sizeof(k) / 4; i++) { h = (h ^ ((const unsigned*)&k)[i]) * 0x9E3779B1u; h ^= h >> 15; } return h; } };
-static std::unordered_map<LightKey, std::vector<void*>, LightHash> g_lights;   // polygons, last of each chain first
-static std::unordered_map<LightKey, std::vector<void*>, LightHash> g_lightOrder;   // see NoteOrder
+struct LightHash {
+  size_t operator()(const LightKey& k) const {
+    unsigned h = 2166136261u;
+    for (unsigned i = 0; i < sizeof(k) / 4; i++) {
+      h = (h ^ ((const unsigned*)&k)[i]) * 0x9E3779B1u;
+      h ^= h >> 15;
+    }
+    return h;
+  }
+};
+static std::unordered_map<LightKey, std::vector<void*>, LightHash> g_lights;      // polygons, last of each chain first
+static std::unordered_map<LightKey, std::vector<void*>, LightHash> g_lightOrder;  // see NoteOrder
 static const int kTreeOfWorld = ENG(0x1AC, 0x198);
 static volatile bool g_lightsStale = false;
 
 void __fastcall DisposeTreeL_h(void*, void*);
 auto Hook_DisposeTreeL = HOOK(ENG(0x0052BCD0, 0x00519970), &DisposeTreeL_h);
-void __fastcall DisposeTreeL_h(void* tree, void* edx) { if (TreeHasPolygons(tree)) g_lightsStale = true; Hook_DisposeTreeL(tree, edx); }
+void __fastcall DisposeTreeL_h(void* tree, void* edx) {
+  if (TreeHasPolygons(tree)) g_lightsStale = true;
+  Hook_DisposeTreeL(tree, edx);
+}
 
 static LightKey KeyOf(void* light) {
-  LightKey k; memset(&k, 0, sizeof(k));
-  k.pos[0] = AT(unsigned, light, 0x48); k.pos[1] = AT(unsigned, light, 0x58); k.pos[2] = AT(unsigned, light, 0x68);
-  k.range = AT(unsigned, light, 0x144); k.leafCount = AT(unsigned, light, 0x38);
-  uint64_t h = 14695981039346656037ull; char** leaf = AT(char**, light, 0x30);
+  LightKey k;
+  memset(&k, 0, sizeof(k));
+  k.pos[0] = AT(unsigned, light, 0x48);
+  k.pos[1] = AT(unsigned, light, 0x58);
+  k.pos[2] = AT(unsigned, light, 0x68);
+  k.range = AT(unsigned, light, 0x144);
+  k.leafCount = AT(unsigned, light, 0x38);
+  uint64_t h = 14695981039346656037ull;
+  char** leaf = AT(char**, light, 0x30);
   // distances between the leaves: the same in every run of the game
-  for (unsigned i = 0; i < k.leafCount; i++) { h = (h ^ (unsigned)(leaf[i] - leaf[0])) * 1099511628211ull; h ^= h >> 29; }
+  for (unsigned i = 0; i < k.leafCount; i++) {
+    h = (h ^ (unsigned)(leaf[i] - leaf[0])) * 1099511628211ull;
+    h ^= h >> 29;
+  }
   k.leaves = h;
   return k;
 }
@@ -130,19 +159,29 @@ static bool ReadSet(void* light, std::vector<void*>& out) {
   if (AT(int, light, 0x170) != kChains || !chain) return false;
   for (int i = 0; i < kChains; i++) {
     size_t first = out.size();
-    for (void* n = chain[i]; n; n = AT(void*, n, 12)) { if (AT(int, n, 8) != i || AT(void*, n, 4)) return false; out.push_back(AT(void*, n, 0)); }
+    for (void* n = chain[i]; n; n = AT(void*, n, 12)) {
+      if (AT(int, n, 8) != i || AT(void*, n, 4)) return false;
+      out.push_back(AT(void*, n, 0));
+    }
     std::reverse(out.begin() + first, out.end());
   }
   return true;
 }
 
 static void FillSet(void* light, const std::vector<void*>& polys) {
-  void**& chain = AT(void**, light, 0x168); int& alloc = AT(int, light, 0x16C); int& count = AT(int, light, 0x170);
+  void**& chain = AT(void**, light, 0x168);
+  int& alloc = AT(int, light, 0x16C);
+  int& count = AT(int, light, 0x170);
   for (int i = 0; i < count; i++)
-    for (void* n = chain[i]; n; ) { void* next = AT(void*, n, 12); EDelete(n); n = next; }
+    for (void* n = chain[i]; n;) {
+      void* next = AT(void*, n, 12);
+      EDelete(n);
+      n = next;
+    }
   if (alloc < kChains || !chain) {
     void* old = chain;
-    chain = (void**)ENewArr(kChains * 4); alloc = kChains;
+    chain = (void**)ENewArr(kChains * 4);
+    alloc = kChains;
     if (old) EDeleteArr(old);
   }
   count = kChains;
@@ -150,20 +189,34 @@ static void FillSet(void* light, const std::vector<void*>& polys) {
   for (void* p : polys) {
     unsigned i = ((unsigned)p >> 4) % kChains;
     char* n = (char*)ENew(16);
-    AT(void*, n, 0) = p; AT(int, n, 4) = 0; AT(int, n, 8) = (int)i; AT(void*, n, 12) = chain[i];
+    AT(void*, n, 0) = p;
+    AT(int, n, 4) = 0;
+    AT(int, n, 8) = (int)i;
+    AT(void*, n, 12) = chain[i];
     chain[i] = n;
   }
 }
 
 // Returns true if the set is filled from memory. Otherwise the original has to run and *store says whether to remember its result.
-static bool LightFromMemory(void* light, LightKey& key, bool& store) {
+[[maybe_unused]] static bool LightFromMemory(void* light, LightKey& key, bool& store) {
   store = false;
-  if (g_lightsStale) { g_lightsStale = false; g_lights.clear(); g_lightOrder.clear(); }
+  if (g_lightsStale) {
+    g_lightsStale = false;
+    g_lights.clear();
+    g_lightOrder.clear();
+  }
   // the first light may come before the first ground trace: read the file now. +B8 world, +1AC of the world: tree
-  if (void* world = AT(void*, light, ENG(0xB8, 0xA8))) { void* tree = (char*)world + kTreeOfWorld; if (TreeHasPolygons(tree)) WorldCache_Use(tree); }
+  if (void* world = AT(void*, light, ENG(0xB8, 0xA8))) {
+    void* tree = (char*)world + kTreeOfWorld;
+    if (TreeHasPolygons(tree)) WorldCache_Use(tree);
+  }
   key = KeyOf(light);
   auto it = g_lights.find(key);
-  if (it != g_lights.end() && g_optMode[OPT_LightPolys] != 3) { FillSet(light, it->second); S.lightKnown++; return true; }
+  if (it != g_lights.end() && g_optMode[OPT_LightPolys] != 3) {
+    FillSet(light, it->second);
+    S.lightKnown++;
+    return true;
+  }
   store = true;
   return false;
 }
@@ -176,29 +229,40 @@ static void NoteOrder(void* light, const LightKey& key, const std::vector<void*>
   for (unsigned i = 0; i < key.leafCount && !left.empty(); i++) {
     void* leaf = AT(void**, light, 0x30)[i];
     void** p = AT(void**, leaf, 0x1C);
-    for (int k = 0, n = AT(int, leaf, 0x20); k < n; k++) if (left.erase(p[k])) order.push_back(p[k]);
+    for (int k = 0, n = AT(int, leaf, 0x20); k < n; k++)
+      if (left.erase(p[k])) order.push_back(p[k]);
   }
 }
 void Light_FromFile(const LightKey& key, const std::vector<void*>& polys) {
-  if (g_lightsStale) { g_lightsStale = false; g_lights.clear(); g_lightOrder.clear(); }
+  if (g_lightsStale) {
+    g_lightsStale = false;
+    g_lights.clear();
+    g_lightOrder.clear();
+  }
   g_lightOrder[key] = polys;
   std::vector<void*> chains = polys;
   std::stable_sort(chains.begin(), chains.end(), [](void* a, void* b) { return ((unsigned)a >> 4) % kChains < ((unsigned)b >> 4) % kChains; });
   g_lights[key] = std::move(chains);
 }
-void Light_ForFile(std::function<void(const LightKey&, const std::vector<void*>&)> each) { for (auto& kv : g_lightOrder) each(kv.first, kv.second); }
+void Light_ForFile(std::function<void(const LightKey&, const std::vector<void*>&)> each) {
+  for (auto& kv : g_lightOrder) each(kv.first, kv.second);
+}
 
-static void LightStore(void* light, const LightKey& key) {
+[[maybe_unused]] static void LightStore(void* light, const LightKey& key) {
   static std::vector<void*> now;
   if (!ReadSet(light, now)) return;
   auto it = g_lights.find(key);
   if (it == g_lights.end()) {
     if (g_lights.size() >= 60000) g_lights.clear();
-    g_lights.emplace(key, now); S.lightNew++;
-    if (WorldCache_WantsLights()) { NoteOrder(light, key, now); WorldCache_NewLight(); }
+    g_lights.emplace(key, now);
+    S.lightNew++;
+    if (WorldCache_WantsLights()) {
+      NoteOrder(light, key, now);
+      WorldCache_NewLight();
+    }
     return;
   }
-  S.lightKnown++;                                       // verify: the original has just built the set again
+  S.lightKnown++;  // verify: the original has just built the set again
   if (it->second != now) {
     if (S.lightBad++ < 20) Diag::Log("!!! FastLightPolys: %u polygons remembered, the original found %u", (unsigned)it->second.size(), (unsigned)now.size());
     it->second = now;
@@ -209,20 +273,37 @@ static void LightStore(void* light, const LightKey& key) {
 void __fastcall LightMoved_h(void*, void*, int);
 auto Hook_LightMoved = HOOK(0x006092B0, &LightMoved_h);
 void __fastcall LightMoved_h(void* light, void* edx, int hint) {
-  if (!Active(OPT_LightPolys) || (AT(unsigned char, light, 0x164) & 1) || !hint) { Hook_LightMoved(light, edx, hint); return; }
-  void* col = ((void*(__thiscall*)(void*))ENG(0x0061E650, 0x005F10C0))(light);           // zCVob::GetCollisionObject, creates it like the original
-  if (!(AT(unsigned char, col, 0x88) & 3)) { Hook_LightMoved(light, edx, hint); return; }
-  LightKey key; bool store;
-  if (LightFromMemory(light, key, store)) { ((void(__thiscall*)(void*, int))0x0061E0D0)(light, hint); return; }   // zCVob::EndMovement
+  if (!Active(OPT_LightPolys) || (AT(unsigned char, light, 0x164) & 1) || !hint) {
+    Hook_LightMoved(light, edx, hint);
+    return;
+  }
+  void* col = ((void*(__thiscall*)(void*))ENG(0x0061E650, 0x005F10C0))(light);  // zCVob::GetCollisionObject, creates it like the original
+  if (!(AT(unsigned char, col, 0x88) & 3)) {
+    Hook_LightMoved(light, edx, hint);
+    return;
+  }
+  LightKey key;
+  bool store;
+  if (LightFromMemory(light, key, store)) {
+    ((void(__thiscall*)(void*, int))0x0061E0D0)(light, hint);
+    return;
+  }  // zCVob::EndMovement
   Hook_LightMoved(light, edx, hint);
   if (store) LightStore(light, key);
 }
 void __fastcall LightAdded_h(void*, void*, void*);
 auto Hook_LightAdded = HOOK(0x00609530, &LightAdded_h);
 void __fastcall LightAdded_h(void* light, void* edx, void* world) {
-  if (!Active(OPT_LightPolys) || (AT(unsigned char, light, 0x164) & 1)) { Hook_LightAdded(light, edx, world); return; }
-  LightKey key; bool store;
-  if (LightFromMemory(light, key, store)) { ((void(__thiscall*)(void*, void*))ENG(0x00601C80, 0x005D66B0))(light, world); return; }   // zCVob::ThisVobAddedToWorld
+  if (!Active(OPT_LightPolys) || (AT(unsigned char, light, 0x164) & 1)) {
+    Hook_LightAdded(light, edx, world);
+    return;
+  }
+  LightKey key;
+  bool store;
+  if (LightFromMemory(light, key, store)) {
+    ((void(__thiscall*)(void*, void*))ENG(0x00601C80, 0x005D66B0))(light, world);
+    return;
+  }  // zCVob::ThisVobAddedToWorld
   Hook_LightAdded(light, edx, world);
   if (store) LightStore(light, key);
 }
@@ -239,7 +320,10 @@ void __fastcall LightAdded_h(void* light, void* edx, void* world) {
 //   way net: +28 compare function, +30 first node { +4 waypoint, +8 next }
 // =====================================================================================================
 static std::unordered_set<void*> g_wayCompared;
-static int __cdecl WpAlwaysLess(void* added, void*) { g_wayCompared.insert(added); return -1; }
+static int __cdecl WpAlwaysLess(void* added, void*) {
+  g_wayCompared.insert(added);
+  return -1;
+}
 
 static bool AlwaysOne(DWORD fn) {
   const unsigned char* p = (const unsigned char*)fn;
@@ -248,15 +332,19 @@ static bool AlwaysOne(DWORD fn) {
   return memcmp(p, mov, sizeof(mov)) == 0;
 }
 
-static void WaypointFingerprint(void* net) {            // order of the waypoints by name, logged for off / on comparisons
-  unsigned h = 2166136261u; long count = 0;
+static void WaypointFingerprint(void* net) {  // order of the waypoints by name, logged for off / on comparisons
+  unsigned h = 2166136261u;
+  long count = 0;
   for (char* n = AT(char*, net, 0x30); n; n = AT(char*, n, 8), count++) {
-    char* wp = AT(char*, n, 4); if (!wp) continue;
-    const char* s = AT(const char*, wp, 0x64); unsigned len = AT(unsigned, wp, 0x68);
+    char* wp = AT(char*, n, 4);
+    if (!wp) continue;
+    const char* s = AT(const char*, wp, 0x64);
+    unsigned len = AT(unsigned, wp, 0x68);
     for (unsigned i = 0; s && i < len; i++) h = (h ^ (unsigned char)s[i]) * 16777619u;
     h = (h ^ 0xFFu) * 16777619u;
   }
-  S.wayCount = count; S.wayHash = h;
+  S.wayCount = count;
+  S.wayHash = h;
 }
 
 #if ENGINE_G1
@@ -268,10 +356,13 @@ static void SortWaypoints(void* net) {
   std::vector<char*> nodes;
   for (char* n = AT(char*, net, 0x30); n; n = AT(char*, n, 8)) nodes.push_back(n);
   std::reverse(nodes.begin(), nodes.end());
-  typedef int(__cdecl* CompareFn)(void*, void*);
+  typedef int(__cdecl * CompareFn)(void*, void*);
   std::stable_sort(nodes.begin(), nodes.end(), [](char* a, char* b) { return ((CompareFn)kSortWpList)(AT(void*, a, 4), AT(void*, b, 4)) < 0; });
   char** link = &AT(char*, net, 0x30);
-  for (char* n : nodes) { *link = n; link = &AT(char*, n, 8); }
+  for (char* n : nodes) {
+    *link = n;
+    link = &AT(char*, n, 8);
+  }
   *link = nullptr;
 }
 #endif
@@ -300,12 +391,17 @@ void __fastcall WayLoad_h(void* net, void* edx, void* arc) {
   cmp = (DWORD)&WpAlwaysLess;
   Hook_WayLoad(net, edx, arc);
   cmp = before;
-  char* back = nullptr;                                 // the compared ones, newest first in the list: turned around here
+  char* back = nullptr;  // the compared ones, newest first in the list: turned around here
   char** link = &AT(char*, net, 0x30);
-  for (char* n = *link; n; ) {
+  for (char* n = *link; n;) {
     char* next = AT(char*, n, 8);
-    if (g_wayCompared.count(AT(void*, n, 4))) { AT(char*, n, 8) = back; back = n; }
-    else { *link = n; link = &AT(char*, n, 8); }
+    if (g_wayCompared.count(AT(void*, n, 4))) {
+      AT(char*, n, 8) = back;
+      back = n;
+    } else {
+      *link = n;
+      link = &AT(char*, n, 8);
+    }
     n = next;
   }
   *link = back;
@@ -326,9 +422,11 @@ void __fastcall WayLoad_h(void* net, void* edx, void* arc) {
 // =====================================================================================================
 #if !ENGINE_G1
 struct TreeBuild {
-  void** polys; int limit;
-  std::vector<float> c;                                 // x, y, z of every centre
-  std::vector<int> idx; std::vector<unsigned char> mask;
+  void** polys;
+  int limit;
+  std::vector<float> c;  // x, y, z of every centre
+  std::vector<int> idx;
+  std::vector<unsigned char> mask;
 };
 static const float kPad = 0.01f;
 
@@ -337,43 +435,67 @@ static void TreeLeaf(char* node, TreeBuild& b, const int* in, int n) {
   node[0x38] |= 4;
   void** arr = (void**)ENewArr(n * 4);
   for (int i = 0; i < n; i++) arr[i] = b.polys[in[i]];
-  AT(void**, node, 0x3C) = arr; AT(int, node, 0x40) = n; AT(int, node, 0x44) = n;
+  AT(void**, node, 0x3C) = arr;
+  AT(int, node, 0x40) = n;
+  AT(int, node, 0x44) = n;
   for (int i = 0; i < n; i++) {
     float** v = AT(float**, arr[i], 0);
     for (int j = AT(unsigned char, arr[i], 0x30) - 1; j >= 0; j--) {
       const float* p = v[j];
-      for (int a = 0; a < 3; a++) { if (p[a] > box[3 + a]) box[3 + a] = p[a]; if (p[a] < box[a]) box[a] = p[a]; }
+      for (int a = 0; a < 3; a++) {
+        if (p[a] > box[3 + a]) box[3 + a] = p[a];
+        if (p[a] < box[a]) box[a] = p[a];
+      }
     }
-    for (int a = 0; a < 3; a++) { box[a] = box[a] - kPad; box[3 + a] = box[3 + a] + kPad; }
+    for (int a = 0; a < 3; a++) {
+      box[a] = box[a] - kPad;
+      box[3 + a] = box[3 + a] + kPad;
+    }
   }
 }
 
 // b.idx[first .. first + n) = polygons whose centre is inside this node's box
 static void TreeNode(char* node, TreeBuild& b, size_t first, int n) {
-  if (n == 0) { node[0x38] |= 4; return; }
-  if (n * 3 <= b.limit) { TreeLeaf(node, b, &b.idx[first], n); return; }
+  if (n == 0) {
+    node[0x38] |= 4;
+    return;
+  }
+  if (n * 3 <= b.limit) {
+    TreeLeaf(node, b, &b.idx[first], n);
+    return;
+  }
   node[0x38] |= 2;
   float* box = (float*)(node + 0x20);
   float dx = box[3] - box[0], dy = box[4] - box[1], dz = box[5] - box[2];
-  float size = dx > dy ? dx : dy; if (!(size > dz)) size = dz;
+  float size = dx > dy ? dx : dy;
+  if (!(size > dz)) size = dz;
   size *= 0.5f;
   float edge[3][3];
-  for (int a = 0; a < 3; a++) for (int i = 0; i < 3; i++) edge[a][i] = (float)i * size + box[a];
+  for (int a = 0; a < 3; a++)
+    for (int i = 0; i < 3; i++) edge[a][i] = (float)i * size + box[a];
   char* child[8];
   for (int k = 7; k >= 0; k--) {
     char* ch = child[k] = (char*)ENew(0x48);
     memset(ch, 0, 0x48);
     AT(char*, node, k * 4) = ch;
-    float* cb = (float*)(ch + 0x20); int at[3] = { k >> 2, (k >> 1) & 1, k & 1 };
-    for (int a = 0; a < 3; a++) { cb[a] = edge[a][at[a]]; cb[3 + a] = edge[a][at[a] + 1]; }
+    float* cb = (float*)(ch + 0x20);
+    int at[3] = { k >> 2, (k >> 1) & 1, k & 1 };
+    for (int a = 0; a < 3; a++) {
+      cb[a] = edge[a][at[a]];
+      cb[3 + a] = edge[a][at[a] + 1];
+    }
   }
   // one pass: bit k = the centre is inside child k (borders belong to both sides)
-  size_t maskAt = b.mask.size(); b.mask.resize(maskAt + n);
+  size_t maskAt = b.mask.size();
+  b.mask.resize(maskAt + n);
   {
-    unsigned char* m = &b.mask[maskAt]; const int* in = &b.idx[first]; const float* c = b.c.data();
+    unsigned char* m = &b.mask[maskAt];
+    const int* in = &b.idx[first];
+    const float* c = b.c.data();
     static const unsigned char side[3][2] = { { 0x0F, 0xF0 }, { 0x33, 0xCC }, { 0x55, 0xAA } };
     for (int i = 0; i < n; i++) {
-      const float* p = c + in[i] * 3; unsigned char r = 0xFF;
+      const float* p = c + in[i] * 3;
+      unsigned char r = 0xFF;
       for (int a = 0; a < 3; a++) {
         unsigned char lo = p[a] >= edge[a][0] && p[a] <= edge[a][1] ? side[a][0] : 0, hi = p[a] >= edge[a][1] && p[a] <= edge[a][2] ? side[a][1] : 0;
         r &= lo | hi;
@@ -384,28 +506,41 @@ static void TreeNode(char* node, TreeBuild& b, size_t first, int n) {
   size_t top = b.idx.size();
   for (int k = 0; k < 8; k++) {
     b.idx.resize(top + n);
-    const unsigned char* m = &b.mask[maskAt]; const int* in = &b.idx[first]; int* out = &b.idx[top]; int cnt = 0;
-    for (int i = 0; i < n; i++) { out[cnt] = in[i]; cnt += (m[i] >> k) & 1; }
+    const unsigned char* m = &b.mask[maskAt];
+    const int* in = &b.idx[first];
+    int* out = &b.idx[top];
+    int cnt = 0;
+    for (int i = 0; i < n; i++) {
+      out[cnt] = in[i];
+      cnt += (m[i] >> k) & 1;
+    }
     b.idx.resize(top + cnt);
     TreeNode(child[k], b, top, cnt);
   }
-  b.idx.resize(top); b.mask.resize(maskAt);
+  b.idx.resize(top);
+  b.mask.resize(maskAt);
   for (int k = 0; k < 8; k++) {
     const float* cb = (const float*)(child[k] + 0x20);
-    for (int a = 0; a < 3; a++) { if (cb[a] < box[a]) box[a] = cb[a]; if (cb[3 + a] > box[3 + a]) box[3 + a] = cb[3 + a]; }
+    for (int a = 0; a < 3; a++) {
+      if (cb[a] < box[a]) box[a] = cb[a];
+      if (cb[3 + a] > box[3 + a]) box[3 + a] = cb[3 + a];
+    }
   }
 }
 
 static void TreeRoot(char* node, void* polyArray, int limit) {
-  static TreeBuild b;                                   // main thread only: keeps its memory between trees
-  ((void(__thiscall*)(void*, void*))0x0053B280)(node, polyArray);        // zCMeshOctreeNode::EnlargeBox
+  static TreeBuild b;                                              // main thread only: keeps its memory between trees
+  ((void(__thiscall*)(void*, void*))0x0053B280)(node, polyArray);  // zCMeshOctreeNode::EnlargeBox
   int n = AT(int, polyArray, 8);
-  b.polys = AT(void**, polyArray, 0); b.limit = limit;
-  b.c.resize((size_t)n * 3 + 3); b.idx.clear(); b.mask.clear();
+  b.polys = AT(void**, polyArray, 0);
+  b.limit = limit;
+  b.c.resize((size_t)n * 3 + 3);
+  b.idx.clear();
+  b.mask.clear();
   const float* box = (const float*)(node + 0x20);
   for (int i = 0; i < n; i++) {
     float* c = &b.c[i * 3];
-    ((void*(__thiscall*)(void*, float*))ENG(0x005BA2F0, 0x00598870))(b.polys[i], c);      // zCPolygon::GetCenter
+    ((void*(__thiscall*)(void*, float*))ENG(0x005BA2F0, 0x00598870))(b.polys[i], c);  // zCPolygon::GetCenter
     if (c[0] >= box[0] && c[0] <= box[3] && c[1] >= box[1] && c[1] <= box[4] && c[2] >= box[2] && c[2] <= box[5]) b.idx.push_back(i);
   }
   TreeNode(node, b, 0, (int)b.idx.size());
@@ -415,7 +550,7 @@ static bool SameTree(const char* a, const char* b) {
   if (memcmp(a + 0x20, b + 0x20, 24) != 0 || ((a[0x38] ^ b[0x38]) & 6) || AT(int, a, 0x44) != AT(int, b, 0x44)) return false;
   if (AT(int, a, 0x44) && memcmp(AT(void*, a, 0x3C), AT(void*, b, 0x3C), AT(int, a, 0x44) * 4) != 0) return false;
   for (int k = 0; k < 8; k++) {
-    const char* x = AT(char*, a, k * 4), * y = AT(char*, b, k * 4);
+    const char *x = AT(char*, a, k * 4), *y = AT(char*, b, k * 4);
     if (!x != !y || (x && !SameTree(x, y))) return false;
   }
   return true;
@@ -424,16 +559,21 @@ static bool SameTree(const char* a, const char* b) {
 void __fastcall TreeBuild_h(void*, void*, void*, int);
 auto Hook_TreeBuild = HOOK(0x0053B550, &TreeBuild_h);
 void __fastcall TreeBuild_h(void* node, void* edx, void* polys, int limit) {
-  static bool inOriginal = false;                       // the original calls itself for every child
-  if (inOriginal || !Active(OPT_RayTree) || !(AT(unsigned char, node, 0x38) & 1)) { Hook_TreeBuild(node, edx, polys, limit); return; }
-  if (g_optMode[OPT_RayTree] == 3) {
-    char mine[0x48]; memcpy(mine, node, sizeof(mine));
-    TreeRoot(mine, polys, limit);
-    inOriginal = true; Hook_TreeBuild(node, edx, polys, limit); inOriginal = false;
-    if (!SameTree(mine, (char*)node) && S.treeBad++ < 20) Diag::Log("!!! FastRayTree: different tree for %d polygons", AT(int, polys, 8));
-    ((void(__thiscall*)(void*))0x0053B1E0)(mine);       // zCMeshOctreeNode::~zCMeshOctreeNode
+  static bool inOriginal = false;  // the original calls itself for every child
+  if (inOriginal || !Active(OPT_RayTree) || !(AT(unsigned char, node, 0x38) & 1)) {
+    Hook_TreeBuild(node, edx, polys, limit);
+    return;
   }
-  else TreeRoot((char*)node, polys, limit);
+  if (g_optMode[OPT_RayTree] == 3) {
+    char mine[0x48];
+    memcpy(mine, node, sizeof(mine));
+    TreeRoot(mine, polys, limit);
+    inOriginal = true;
+    Hook_TreeBuild(node, edx, polys, limit);
+    inOriginal = false;
+    if (!SameTree(mine, (char*)node) && S.treeBad++ < 20) Diag::Log("!!! FastRayTree: different tree for %d polygons", AT(int, polys, 8));
+    ((void(__thiscall*)(void*))0x0053B1E0)(mine);  // zCMeshOctreeNode::~zCMeshOctreeNode
+  } else TreeRoot((char*)node, polys, limit);
   S.treeFast++;
 }
 
@@ -448,7 +588,7 @@ void __fastcall TreeBuild_h(void* node, void* edx, void* polys, int limit) {
 static const char kTexFolder[] = "_WORK\\DATA\\TEXTURES\\_COMPILED\\";
 static const size_t kTexLen = sizeof(kTexFolder) - 1;
 static std::unordered_set<std::string> g_texNames;
-static int g_texMisses = 0;                             // in this session; the list is read after kTexStart of them
+static int g_texMisses = 0;  // in this session; the list is read after kTexStart of them
 static enum { TEX_NONE, TEX_READY, TEX_UNUSABLE } g_texState = TEX_NONE;
 static const int kTexStart = 50;
 
@@ -458,16 +598,17 @@ static auto Hook_FileExists = Union::CreateHook((void*)GetProcAddress(Vdfs(), "v
 
 static void ReadTextureNames() {
   g_texState = TEX_UNUSABLE;
-  if (Hook_FileExists("\\_WORK\\DATA\\TEXTURES\\_COMPILED", 2)) return;   // there may be loose files
+  if (Hook_FileExists("\\_WORK\\DATA\\TEXTURES\\_COMPILED", 2)) return;  // there may be loose files
   auto list = (int(__cdecl*)(char***))GetProcAddress(Vdfs(), "vdf_filelist_virtual");
-  auto release = (void(__cdecl*)(void*))GetProcAddress(GetModuleHandleA("shw32.dll"), (const char*)259);   // its operator delete
+  auto release = (void(__cdecl*)(void*))GetProcAddress(GetModuleHandleA("shw32.dll"), (const char*)259);  // its operator delete
   if (!list || !release) return;
   char** names = nullptr;
   int n = list(&names);
   if (!names) return;
   g_texNames.clear();
   for (int i = 0; i < n; i++) {
-    const char* s = names[i]; if (*s == '\\') s++;
+    const char* s = names[i];
+    if (*s == '\\') s++;
     if (_strnicmp(s, kTexFolder, kTexLen) == 0) {
       std::string name = s + kTexLen;
       for (char& c : name) c = (char)toupper((unsigned char)c);
@@ -488,30 +629,40 @@ int __cdecl FileExists_h(const char* name, int flags) {
     if (!r && ++g_texMisses >= kTexStart) ReadTextureNames();
     return r;
   }
-  static std::string key;                               // main thread only
+  static std::string key;  // main thread only
   key.clear();
   for (s += kTexLen; *s; s++) {
     if (*s == '\\' || *s == '/' || (unsigned char)*s > 126) return Hook_FileExists(name, flags);
     key += (char)toupper((unsigned char)*s);
   }
   int r = g_texNames.count(key) ? 1 : 0;
-  S.existFast++; if (!r) S.existMiss++;
+  S.existFast++;
+  if (!r) S.existMiss++;
   if (g_optMode[OPT_FileExists] == 3) {
     int real = Hook_FileExists(name, flags);
-    if (real != r) { if (S.existBad++ < 20) Diag::Log("!!! FastFileExists: %s: %d, the library says %d", name, r, real); return real; }
+    if (real != r) {
+      if (S.existBad++ < 20) Diag::Log("!!! FastFileExists: %s: %d, the library says %d", name, r, real);
+      return real;
+    }
   }
   return r;
 }
 
 // =====================================================================================================
-void WorldOpts_SessionBegin() { g_vpPage = 0; g_texState = TEX_NONE; g_texMisses = 0; std::unordered_set<std::string>().swap(g_texNames); }
-
-void WorldOpts_WriteStats(FILE* f) {
-  fprintf(f, "     light cache: skipped=%ld BAD=%ld  protect calls: skipped=%ld BAD=%ld  light polygons: remembered=%ld new=%ld BAD=%ld\n"
-             "     waypoints: count=%ld order=%08X fast=%ld  ray trees: fast=%ld BAD=%ld  small blocks: %ld (new memory %ld MB) checked=%ld BAD=%ld\n"
-             "     file lookups: fast=%ld of them missing=%ld BAD=%ld\n",
-          S.cacheSkipped, S.cacheBad, S.protectSkipped, S.protectBad, S.lightKnown, S.lightNew, S.lightBad,
-          S.wayCount, S.wayHash, S.wayFast, S.treeFast, S.treeBad, S.heapServed, S.heapMB, S.heapChecked, S.heapBad, S.existFast, S.existMiss, S.existBad);
+void WorldOpts_SessionBegin() {
+  g_vpPage = 0;
+  g_texState = TEX_NONE;
+  g_texMisses = 0;
+  std::unordered_set<std::string>().swap(g_texNames);
 }
 
-} // namespace GOTHIC_ENGINE
+void WorldOpts_WriteStats(FILE* f) {
+  fprintf(f,
+          "     light cache: skipped=%ld BAD=%ld  protect calls: skipped=%ld BAD=%ld  light polygons: remembered=%ld new=%ld BAD=%ld\n"
+          "     waypoints: count=%ld order=%08X fast=%ld  ray trees: fast=%ld BAD=%ld  small blocks: %ld (new memory %ld MB) checked=%ld BAD=%ld\n"
+          "     file lookups: fast=%ld of them missing=%ld BAD=%ld\n",
+          S.cacheSkipped, S.cacheBad, S.protectSkipped, S.protectBad, S.lightKnown, S.lightNew, S.lightBad, S.wayCount, S.wayHash, S.wayFast, S.treeFast,
+          S.treeBad, S.heapServed, S.heapMB, S.heapChecked, S.heapBad, S.existFast, S.existMiss, S.existBad);
+}
+
+}  // namespace GOTHIC_ENGINE

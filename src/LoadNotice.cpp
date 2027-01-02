@@ -32,8 +32,8 @@ struct Look {
   SignFont font;
   // "Loading...", "Loaded", "."
   Picture text[2], dot;
-  int x = 0, y = 0, w = 0, h = 0;          // the window
-  int right = 0, top = 0;                  // of the text in it
+  int x = 0, y = 0, w = 0, h = 0;  // the window
+  int right = 0, top = 0;          // of the text in it
   bool SameAs(const Look& o) const { return x == o.x && y == o.y && w == o.w && h == o.h && text[0].argb == o.text[0].argb && text[1].argb == o.text[1].argb; }
 };
 static Look* volatile g_look = nullptr;
@@ -44,33 +44,41 @@ struct Canvas {
   HBITMAP bitmap = nullptr;
   unsigned* pixels = nullptr;
   bool Create(int width, int height) {
-    w = width; h = height;
+    w = width;
+    h = height;
     dc = CreateCompatibleDC(nullptr);
     BITMAPINFO bi{};
     bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-    bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -h; bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32;
+    bi.bmiHeader.biWidth = w;
+    bi.bmiHeader.biHeight = -h;
+    bi.bmiHeader.biPlanes = 1;
+    bi.bmiHeader.biBitCount = 32;
     bitmap = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void**)&pixels, nullptr, 0);
     if (!dc || !bitmap) return false;
     SelectObject(dc, bitmap);
     return true;
   }
-  ~Canvas() { if (dc) DeleteDC(dc); if (bitmap) DeleteObject(bitmap); }
+  ~Canvas() {
+    if (dc) DeleteDC(dc);
+    if (bitmap) DeleteObject(bitmap);
+  }
 };
 
 // The window wants colors that are multiplied by their opacity. Color of the text as in SaveNotice.cpp
 static void Put(Canvas& c, const Picture& p, float left, float top, float light, float strength) {
   const int x0 = (int)floorf(left + 0.5f), y0 = (int)floorf(top + 0.5f);
-  for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) {
-    const int tx = x0 + x, ty = y0 + y;
-    const unsigned v = p.argb[(size_t)y * p.w + x];
-    if (!(v >> 24) || tx < 0 || ty < 0 || tx >= c.w || ty >= c.h) continue;
-    const float a = (v >> 24) / 255.0f * strength;
-    unsigned& to = c.pixels[(size_t)ty * c.w + tx];
-    const float color[4] = { (v & 255) * light * 170 / 255 * a, (v >> 8 & 255) * light * 225 / 255 * a, (v >> 16 & 255) * light * a, 255 * a };
-    unsigned r = 0;
-    for (int k = 0; k < 4; k++) r |= (unsigned)(color[k] + (to >> k * 8 & 255) * (1 - a)) << k * 8;
-    to = r;
-  }
+  for (int y = 0; y < p.h; y++)
+    for (int x = 0; x < p.w; x++) {
+      const int tx = x0 + x, ty = y0 + y;
+      const unsigned v = p.argb[(size_t)y * p.w + x];
+      if (!(v >> 24) || tx < 0 || ty < 0 || tx >= c.w || ty >= c.h) continue;
+      const float a = (v >> 24) / 255.0f * strength;
+      unsigned& to = c.pixels[(size_t)ty * c.w + tx];
+      const float color[4] = { (v & 255) * light * 170 / 255 * a, (v >> 8 & 255) * light * 225 / 255 * a, (v >> 16 & 255) * light * a, 255 * a };
+      unsigned r = 0;
+      for (int k = 0; k < 4; k++) r |= (unsigned)(color[k] + (to >> k * 8 & 255) * (1 - a)) << k * 8;
+      to = r;
+    }
 }
 
 static void Draw(Canvas& c, const Look& l, bool loaded, float turn, float strength) {
@@ -99,20 +107,35 @@ static DWORD WINAPI NoticeThread(void*) {
   Look* look = nullptr;
   for (;;) {
     if (!g_show) {
-      if (window) { DestroyWindow(window); window = nullptr; }
-      delete canvas; canvas = nullptr;
+      if (window) {
+        DestroyWindow(window);
+        window = nullptr;
+      }
+      delete canvas;
+      canvas = nullptr;
       WaitForSingleObject(g_wake, INFINITE);
       continue;
     }
     // another size of the picture
-    if (window && look != g_look) { DestroyWindow(window); window = nullptr; delete canvas; canvas = nullptr; }
+    if (window && look != g_look) {
+      DestroyWindow(window);
+      window = nullptr;
+      delete canvas;
+      canvas = nullptr;
+    }
     if (!window) {
       look = g_look;
       canvas = new Canvas();
-      if (!canvas->Create(look->w, look->h)) { InterlockedExchange(&g_show, 0); continue; }
-      window = CreateWindowExA(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, "", WS_POPUP,
-                               look->x, look->y, look->w, look->h, nullptr, nullptr, wc.hInstance, nullptr);
-      if (!window) { InterlockedExchange(&g_show, 0); continue; }
+      if (!canvas->Create(look->w, look->h)) {
+        InterlockedExchange(&g_show, 0);
+        continue;
+      }
+      window = CreateWindowExA(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, "", WS_POPUP, look->x,
+                               look->y, look->w, look->h, nullptr, nullptr, wc.hInstance, nullptr);
+      if (!window) {
+        InterlockedExchange(&g_show, 0);
+        continue;
+      }
     }
     const DWORD begin = GetTickCount();
     DWORD loadedAt = 0, overAt = 0;
@@ -123,13 +146,16 @@ static DWORD WINAPI NoticeThread(void*) {
       const DWORD now = GetTickCount();
       if (g_show != 3) overAt = 0;
       else if (!overAt) overAt = now;
-      else if (now - overAt > 5000) InterlockedCompareExchange(&g_show, 2, 3);   // no picture comes, or the PC is slow
+      else if (now - overAt > 5000) InterlockedCompareExchange(&g_show, 2, 3);  // no picture comes, or the PC is slow
       const bool loaded = g_show == 2;
       if (loaded && !loadedAt) loadedAt = now;
       float strength = (now - begin) / 150.0f;
       if (loaded) {
         const DWORD age = now - loadedAt;
-        if (age > 1400) { InterlockedCompareExchange(&g_show, 0, 2); break; }
+        if (age > 1400) {
+          InterlockedCompareExchange(&g_show, 0, 2);
+          break;
+        }
         strength = age > 900 ? (1400 - age) / 500.0f : 1;
       }
       Draw(*canvas, *look, loaded, (now % 1000) / 1000.0f, strength > 1 ? 1 : strength);
@@ -137,7 +163,10 @@ static DWORD WINAPI NoticeThread(void*) {
       SIZE size{ canvas->w, canvas->h };
       BLENDFUNCTION blend{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
       UpdateLayeredWindow(window, nullptr, nullptr, &size, canvas->dc, &from, 0, &blend, ULW_ALPHA);
-      if (!visible) { visible = true; ShowWindow(window, SW_SHOWNOACTIVATE); }
+      if (!visible) {
+        visible = true;
+        ShowWindow(window, SW_SHOWNOACTIVATE);
+      }
       Sleep(15);
     }
   }
@@ -156,8 +185,10 @@ static Picture WindowsText(const wchar_t* text, int height) {
   GetTextExtentPoint32W(c.dc, text, (int)wcslen(text), &size);
   TextOutW(c.dc, 0, 0, text, (int)wcslen(text));
   GdiFlush();
-  p.w = size.cx < c.w ? size.cx : c.w; p.h = size.cy < c.h ? size.cy : c.h;
-  for (int y = 0; y < p.h; y++) for (int x = 0; x < p.w; x++) p.argb.push_back((c.pixels[(size_t)y * c.w + x] & 255) << 24 | 0xFFFFFF);
+  p.w = size.cx < c.w ? size.cx : c.w;
+  p.h = size.cy < c.h ? size.cy : c.h;
+  for (int y = 0; y < p.h; y++)
+    for (int x = 0; x < p.w; x++) p.argb.push_back((c.pixels[(size_t)y * c.w + x] & 255) << 24 | 0xFFFFFF);
   SelectObject(c.dc, before);
   DeleteObject(font);
   return p;
@@ -165,10 +196,21 @@ static Picture WindowsText(const wchar_t* text, int height) {
 
 static Look* MakeLook(const POINT& corner, const RECT& r) {
   Look* l = new Look();
-  if (!SignFont_Read(SaveNotice_View(), r.bottom, l->font)) { delete l; return nullptr; }
+  if (!SignFont_Read(SaveNotice_View(), r.bottom, l->font)) {
+    delete l;
+    return nullptr;
+  }
   const bool polish = SaveNotice_Polish();
   // code page 1250
-  if (!SignFont_Text(polish ? "\xA3" "adowanie..." : "Loading...", l->text[0]) || !SignFont_Text(polish ? "Za\xB3" "adowano" : "Loaded", l->text[1]) || !SignFont_Text(".", l->dot)) {
+  if (!SignFont_Text(polish ? "\xA3"
+                              "adowanie..."
+                            : "Loading...",
+                     l->text[0]) ||
+      !SignFont_Text(polish ? "Za\xB3"
+                              "adowano"
+                            : "Loaded",
+                     l->text[1]) ||
+      !SignFont_Text(".", l->dot)) {
     const int h = (int)l->font.height;
     l->text[0] = WindowsText(polish ? L"Ładowanie..." : L"Loading...", h);
     l->text[1] = WindowsText(polish ? L"Załadowano" : L"Loaded", h);
@@ -187,7 +229,7 @@ static Look* MakeLook(const POINT& corner, const RECT& r) {
 // true = the sign is shown, and the loading screen is not needed
 bool LoadNotice_Begin() {
   if (!g_loadNotice) return false;
-  HWND game = SelfTest_Active() ? hWndApp : GetActiveWindow();   // tests run without the focus
+  HWND game = SelfTest_Active() ? hWndApp : GetActiveWindow();  // tests run without the focus
   if (!game) game = GetForegroundWindow();
   DWORD pid = 0;
   if (!game || !GetWindowThreadProcessId(game, &pid) || pid != GetCurrentProcessId()) return false;
@@ -200,7 +242,8 @@ bool LoadNotice_Begin() {
   Look* look = MakeLook(corner, r);
   if (!look) return false;
   // the thread may still use the old one: it stays in memory. That only happens when the size of the picture changes
-  if (g_look && g_look->SameAs(*look)) delete look; else g_look = look;
+  if (g_look && g_look->SameAs(*look)) delete look;
+  else g_look = look;
   if (!g_thread) {
     g_wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
     g_thread = CreateThread(nullptr, 0, NoticeThread, nullptr, 0, nullptr);
@@ -229,7 +272,8 @@ void LoadNotice_OnFrame() {
   g_lastFrame = now;
   if (!before) return;
   g_smooth = now - before < 70 ? g_smooth + 1 : 0;
-  if (g_smooth >= 3 && InterlockedCompareExchange(&g_show, 2, 3) == 3) Diag::Log("the game runs smoothly %lu ms after the end of the load, and the sign says so", now - g_over);
+  if (g_smooth >= 3 && InterlockedCompareExchange(&g_show, 2, 3) == 3)
+    Diag::Log("the game runs smoothly %lu ms after the end of the load, and the sign says so", now - g_over);
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

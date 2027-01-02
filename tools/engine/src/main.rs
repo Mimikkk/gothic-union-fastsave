@@ -15,7 +15,11 @@ mod fields;
 mod rank;
 mod same;
 
-struct Image { base: u32, bytes: Vec<u8>, code: (u32, u32) }
+struct Image {
+    base: u32,
+    bytes: Vec<u8>,
+    code: (u32, u32),
+}
 
 impl Image {
     fn load(path: &str) -> Image {
@@ -33,16 +37,24 @@ impl Image {
             let (vsize, va, raw, at) = (u32_at(s + 8), u32_at(s + 12) as usize, u32_at(s + 16) as usize, u32_at(s + 20) as usize);
             let n = raw.min(f.len().saturating_sub(at)).min(bytes.len() - va);
             bytes[va..va + n].copy_from_slice(&f[at..at + n]);
-            if i == 0 { code = (base + va as u32, base + va as u32 + vsize); }
+            if i == 0 {
+                code = (base + va as u32, base + va as u32 + vsize);
+            }
         }
         Image { base, bytes, code }
     }
-    fn at(&self, a: u32) -> &[u8] { &self.bytes[(a - self.base) as usize..] }
+    fn at(&self, a: u32) -> &[u8] {
+        &self.bytes[(a - self.base) as usize..]
+    }
 }
 
 fn game(which: &str) -> (Image, BTreeMap<u32, String>) {
     let home = env::var("USERPROFILE").unwrap_or_default();
-    let (var, exe, api) = if which == "g1" { ("GOTHIC1_EXE", "gothic1-test/System/GothicMod.exe", "Gothic_I_Classic") } else { ("GOTHIC2_EXE", "gothic2-test/System/Gothic2.exe", "Gothic_II_Addon") };
+    let (var, exe, api) = if which == "g1" {
+        ("GOTHIC1_EXE", "gothic1-test/System/GothicMod.exe", "Gothic_I_Classic")
+    } else {
+        ("GOTHIC2_EXE", "gothic2-test/System/Gothic2.exe", "Gothic_II_Addon")
+    };
     let path = env::var(var).unwrap_or(format!("{home}/{exe}"));
     (Image::load(&path), names(api))
 }
@@ -61,7 +73,9 @@ fn names(api: &str) -> BTreeMap<u32, String> {
     out
 }
 
-fn parse(s: &str) -> u32 { u32::from_str_radix(s.trim_start_matches("0x"), 16).expect("address") }
+fn parse(s: &str) -> u32 {
+    u32::from_str_radix(s.trim_start_matches("0x"), 16).expect("address")
+}
 
 fn dis(which: &str, at: u32, count: usize) {
     let (img, sym) = game(which);
@@ -84,10 +98,14 @@ fn dis(which: &str, at: u32, count: usize) {
                 OpKind::Memory if ins.memory_displacement32() > 0x400000 => ins.memory_displacement32(),
                 _ => continue,
             };
-            if let Some(s) = sym.get(&v) { note = format!("   ; {s}"); }
+            if let Some(s) = sym.get(&v) {
+                note = format!("   ; {s}");
+            }
         }
         println!("{:08X}  {text}{note}", ins.ip32());
-        if count == 0 && ins.mnemonic() == Mnemonic::Int3 { break; }
+        if count == 0 && ins.mnemonic() == Mnemonic::Int3 {
+            break;
+        }
     }
 }
 
@@ -97,7 +115,9 @@ fn refs(which: &str, to: u32) {
     for a in img.code.0..img.code.1 - 5 {
         let b = img.at(a);
         let v = u32::from_le_bytes(b[1..5].try_into().unwrap());
-        if (b[0] == 0xE8 || b[0] == 0xE9) && a.wrapping_add(5).wrapping_add(v) == to { println!("{a:08X} {} in {}", if b[0] == 0xE8 { "call" } else { "jump" }, owner(a)); }
+        if (b[0] == 0xE8 || b[0] == 0xE9) && a.wrapping_add(5).wrapping_add(v) == to {
+            println!("{a:08X} {} in {}", if b[0] == 0xE8 { "call" } else { "jump" }, owner(a));
+        }
     }
     for i in 0..img.bytes.len() - 4 {
         if u32::from_le_bytes(img.bytes[i..i + 4].try_into().unwrap()) == to {
@@ -110,7 +130,9 @@ fn refs(which: &str, to: u32) {
 fn map() {
     let (g2, g1) = (names("Gothic_II_Addon"), names("Gothic_I_Classic"));
     let mut by_name: HashMap<&str, Vec<u32>> = HashMap::new();
-    for (a, n) in &g1 { by_name.entry(n).or_default().push(*a); }
+    for (a, n) in &g1 {
+        by_name.entry(n).or_default().push(*a);
+    }
     let mut files: Vec<_> = fs::read_dir("src").unwrap().map(|f| f.unwrap().path()).filter(|p| p.extension().is_some()).collect();
     files.sort();
     for f in files {
@@ -119,9 +141,13 @@ fn map() {
         let mut seen = Vec::new();
         for (i, _) in text.match_indices("0x00") {
             let hex: String = text[i + 2..].chars().take_while(|c| c.is_ascii_hexdigit()).collect();
-            if hex.len() != 8 { continue }
+            if hex.len() != 8 {
+                continue;
+            }
             let a = u32::from_str_radix(&hex, 16).unwrap();
-            if a < 0x401000 || seen.contains(&a) { continue }
+            if a < 0x401000 || seen.contains(&a) {
+                continue;
+            }
             seen.push(a);
             match g2.get(&a) {
                 None => println!("{a:08X} ???????? (no name)"),
@@ -145,7 +171,13 @@ fn main() {
         ["same", a, b] => same::same(a, b),
         ["dis", g, at] => dis(g, parse(at), 0),
         ["dis", g, at, n] => dis(g, parse(at), n.parse().unwrap()),
-        ["find", g, t] => for (k, v) in names(if *g == "g1" { "Gothic_I_Classic" } else { "Gothic_II_Addon" }) { if v.to_lowercase().contains(&t.to_lowercase()) { println!("{k:08X} {v}"); } },
+        ["find", g, t] => {
+            for (k, v) in names(if *g == "g1" { "Gothic_I_Classic" } else { "Gothic_II_Addon" }) {
+                if v.to_lowercase().contains(&t.to_lowercase()) {
+                    println!("{k:08X} {v}");
+                }
+            }
+        }
         ["slots", g, t, a, b] => slots(g, parse(t), parse(a), parse(b)),
         ["refs", g, at] => refs(g, parse(at)),
         _ => println!("engine map | dis g1|g2 ADDR [N] | find g1|g2 TEXT | refs g1|g2 ADDR"),

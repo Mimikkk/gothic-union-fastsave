@@ -20,12 +20,14 @@
 
 namespace Sampler {
 
-struct CodeRange { uintptr_t lo, hi; };
+struct CodeRange {
+  uintptr_t lo, hi;
+};
 static std::vector<CodeRange> g_code;
 static HANDLE g_thread = nullptr, g_mainHandle = nullptr, g_wake = nullptr;
 static DWORD g_mainTid = 0;
-static volatile LONG g_active = 0;     // 1 = sampling requested
-static volatile LONG g_busy = 0;       // sampler is inside a sample
+static volatile LONG g_active = 0;  // 1 = sampling requested
+static volatile LONG g_busy = 0;    // sampler is inside a sample
 static uintptr_t g_stackBase = 0;
 static std::string g_outDir;
 static int g_seq = 0;
@@ -42,7 +44,10 @@ static volatile bool g_slowOnly = false;
 static std::vector<Key> g_frame;
 static SRWLOCK g_frameLock = SRWLOCK_INIT;
 
-struct ThreadTime { DWORD tid; uint64_t cpu100ns; };
+struct ThreadTime {
+  DWORD tid;
+  uint64_t cpu100ns;
+};
 static std::vector<ThreadTime> g_t0;
 static long long g_wall0 = 0;
 static IO_COUNTERS g_io0{};
@@ -69,7 +74,8 @@ static std::vector<ThreadTime> SnapThreads() {
 
 static void RefreshCodeRanges() {
   g_code.clear();
-  HMODULE mods[1024]; DWORD need = 0;
+  HMODULE mods[1024];
+  DWORD need = 0;
   if (!EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &need)) return;
   for (DWORD i = 0; i < need / sizeof(HMODULE); i++) {
     auto base = (uint8_t*)mods[i];
@@ -84,39 +90,54 @@ static void RefreshCodeRanges() {
 }
 
 static inline bool InCode(uintptr_t a) {
-  for (auto& r : g_code) if (a >= r.lo + 8 && a < r.hi) return true;
+  for (auto& r : g_code)
+    if (a >= r.lo + 8 && a < r.hi) return true;
   return false;
 }
 
 // Is `ret` preceded by a CALL? Returns 1 = direct (E8, target set), 2 = indirect, 0 = no.
 static int CallBefore(uintptr_t ret, uintptr_t& target) {
   const uint8_t* p = (const uint8_t*)ret;
-  if (p[-5] == 0xE8) { target = ret + *(const int32_t*)(p - 4); return 1; }
-  if (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10 && (p[-1] & 0xC0) == 0xC0) return 2;               // call reg
-  if (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10 && (p[-1] & 0xC0) == 0x00 && (p[-1] & 7) != 4 && (p[-1] & 7) != 5) return 2; // call [reg]
-  if (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10 && (p[-2] & 0xC0) == 0x40) return 2;               // call [reg+d8]
-  if (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10 && (p[-2] & 0xC7) == 0x04) return 2;               // call [sib]
-  if (p[-4] == 0xFF && (p[-3] & 0x38) == 0x10 && (p[-3] & 0xC7) == 0x44) return 2;               // call [sib+d8]
-  if (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10 && ((p[-5] & 0xC0) == 0x80 || (p[-5] & 0xC7) == 0x05)) return 2; // [reg+d32], [d32]
-  if (p[-7] == 0xFF && (p[-6] & 0x38) == 0x10 && (p[-6] & 0xC7) == 0x84) return 2;               // [sib+d32]
+  if (p[-5] == 0xE8) {
+    target = ret + *(const int32_t*)(p - 4);
+    return 1;
+  }
+  if (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10 && (p[-1] & 0xC0) == 0xC0) return 2;                                          // call reg
+  if (p[-2] == 0xFF && (p[-1] & 0x38) == 0x10 && (p[-1] & 0xC0) == 0x00 && (p[-1] & 7) != 4 && (p[-1] & 7) != 5) return 2;  // call [reg]
+  if (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10 && (p[-2] & 0xC0) == 0x40) return 2;                                          // call [reg+d8]
+  if (p[-3] == 0xFF && (p[-2] & 0x38) == 0x10 && (p[-2] & 0xC7) == 0x04) return 2;                                          // call [sib]
+  if (p[-4] == 0xFF && (p[-3] & 0x38) == 0x10 && (p[-3] & 0xC7) == 0x44) return 2;                                          // call [sib+d8]
+  if (p[-6] == 0xFF && (p[-5] & 0x38) == 0x10 && ((p[-5] & 0xC0) == 0x80 || (p[-5] & 0xC7) == 0x05)) return 2;              // [reg+d32], [d32]
+  if (p[-7] == 0xFF && (p[-6] & 0x38) == 0x10 && (p[-6] & 0xC7) == 0x84) return 2;                                          // [sib+d32]
   return 0;
 }
 
 static void TakeSample() {
-  CONTEXT ctx{}; ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
-  if (SuspendThread(g_mainHandle) == (DWORD)-1) { g_failed++; return; }
-  size_t n = 0; uintptr_t esp = 0, eip = 0;
+  CONTEXT ctx{};
+  ctx.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+  if (SuspendThread(g_mainHandle) == (DWORD)-1) {
+    g_failed++;
+    return;
+  }
+  size_t n = 0;
+  uintptr_t esp = 0, eip = 0;
   if (GetThreadContext(g_mainHandle, &ctx)) {
-    esp = ctx.Esp; eip = ctx.Eip;
+    esp = ctx.Esp;
+    eip = ctx.Eip;
     if (esp && g_stackBase > esp) {
-      n = g_stackBase - esp; if (n > kStackCopy) n = kStackCopy;
+      n = g_stackBase - esp;
+      if (n > kStackCopy) n = kStackCopy;
       memcpy(g_stackBuf, (void*)esp, n);
     }
   }
   ResumeThread(g_mainHandle);
-  if (!eip) { g_failed++; return; }
+  if (!eip) {
+    g_failed++;
+    return;
+  }
 
-  Key key; key.reserve(128);
+  Key key;
+  key.reserve(128);
   key.push_back((uint64_t)eip);
   for (size_t off = 0; off + 4 <= n && key.size() < 400; off += 4) {
     uintptr_t v = *(uint32_t*)(g_stackBuf + off);
@@ -127,7 +148,10 @@ static void TakeSample() {
     key.push_back((uint64_t)v | ((uint64_t)(kind == 1 ? t : 0) << 32));
   }
   g_total++;
-  if (!g_slowOnly) { g_samples[key]++; return; }
+  if (!g_slowOnly) {
+    g_samples[key]++;
+    return;
+  }
   AcquireSRWLockExclusive(&g_frameLock);
   g_frame.push_back(std::move(key));
   ReleaseSRWLockExclusive(&g_frameLock);
@@ -137,7 +161,8 @@ void SlowFramesOnly(bool on) { g_slowOnly = on; }
 void FrameDone(bool slow) {
   if (!g_slowOnly || !g_active) return;
   AcquireSRWLockExclusive(&g_frameLock);
-  if (slow) for (Key& k : g_frame) g_samples[k]++;
+  if (slow)
+    for (Key& k : g_frame) g_samples[k]++;
   g_frame.clear();
   ReleaseSRWLockExclusive(&g_frameLock);
 }
@@ -154,21 +179,39 @@ static void Setup() {
   }
   g_stackBase = g_pendStack;
   RefreshCodeRanges();
-  g_samples.clear(); g_total = 0; g_failed = 0;
+  g_samples.clear();
+  g_total = 0;
+  g_failed = 0;
   g_t0 = SnapThreads();
   GetProcessIoCounters(GetCurrentProcess(), &g_io0);
-  LARGE_INTEGER c; QueryPerformanceCounter(&c); g_wall0 = c.QuadPart;
+  LARGE_INTEGER c;
+  QueryPerformanceCounter(&c);
+  g_wall0 = c.QuadPart;
   timeBeginPeriod(1);
 }
 
+#pragma warning(push)
+#pragma warning(disable : 4702)  // the return at the end is never reached, but without it the compiler misses a value
 static DWORD WINAPI ThreadProc(void*) {
   SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
   for (;;) {
-    if (g_pending) { Setup(); InterlockedExchange(&g_active, 1); InterlockedExchange(&g_pending, 0); }
-    if (!g_active) { WaitForSingleObject(g_wake, INFINITE); continue; }
+    if (g_pending) {
+      Setup();
+      InterlockedExchange(&g_active, 1);
+      InterlockedExchange(&g_pending, 0);
+    }
+    if (!g_active) {
+      WaitForSingleObject(g_wake, INFINITE);
+      continue;
+    }
     InterlockedExchange(&g_busy, 1);
     if (g_active && g_mainHandle) {
-      __try { TakeSample(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_failed++; ResumeThread(g_mainHandle); }
+      __try {
+        TakeSample();
+      } __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_failed++;
+        ResumeThread(g_mainHandle);
+      }
       if ((g_total & 255) == 0) RefreshCodeRanges();  // modules loaded later (plugins during startup)
     }
     InterlockedExchange(&g_busy, 0);
@@ -176,6 +219,8 @@ static DWORD WINAPI ThreadProc(void*) {
   }
   return 0;
 }
+
+#pragma warning(pop)
 
 void Init(const char* outDir) {
   if (g_thread) return;
@@ -207,30 +252,37 @@ void End(const char* label) {
   InterlockedExchange(&g_active, 0);
   while (g_busy) Sleep(0);
   timeEndPeriod(1);
-  LARGE_INTEGER c, f; QueryPerformanceCounter(&c); QueryPerformanceFrequency(&f);
+  LARGE_INTEGER c, f;
+  QueryPerformanceCounter(&c);
+  QueryPerformanceFrequency(&f);
   double wallMs = (c.QuadPart - g_wall0) * 1000.0 / f.QuadPart;
   auto t1 = SnapThreads();
-  IO_COUNTERS io1{}; GetProcessIoCounters(GetCurrentProcess(), &io1);
+  IO_COUNTERS io1{};
+  GetProcessIoCounters(GetCurrentProcess(), &io1);
 
   char path[MAX_PATH];
   sprintf(path, "%s\\%03d_%s.txt", g_outDir.c_str(), ++g_seq, label);
-  for (char* p = path + g_outDir.size() + 1; *p; p++) if (strchr(" :[]=*?\"<>|/\\", *p)) *p = '_';
+  for (char* p = path + g_outDir.size() + 1; *p; p++)
+    if (strchr(" :[]=*?\"<>|/\\", *p)) *p = '_';
   FILE* out = fopen(path, "w");
   if (!out) return;
   fprintf(out, "# label %s\n# wall_ms %.1f\n# samples %u failed %u\n", label, wallMs, g_total, g_failed);
-  fprintf(out, "# io read_ops %llu read_mb %.2f write_ops %llu write_mb %.2f\n",
-          io1.ReadOperationCount - g_io0.ReadOperationCount, (io1.ReadTransferCount - g_io0.ReadTransferCount) / 1048576.0,
-          io1.WriteOperationCount - g_io0.WriteOperationCount, (io1.WriteTransferCount - g_io0.WriteTransferCount) / 1048576.0);
+  fprintf(out, "# io read_ops %llu read_mb %.2f write_ops %llu write_mb %.2f\n", io1.ReadOperationCount - g_io0.ReadOperationCount,
+          (io1.ReadTransferCount - g_io0.ReadTransferCount) / 1048576.0, io1.WriteOperationCount - g_io0.WriteOperationCount,
+          (io1.WriteTransferCount - g_io0.WriteTransferCount) / 1048576.0);
   for (auto& t : t1) {
     uint64_t before = 0;
-    for (auto& s : g_t0) if (s.tid == t.tid) before = s.cpu100ns;
+    for (auto& s : g_t0)
+      if (s.tid == t.tid) before = s.cpu100ns;
     double ms = (t.cpu100ns - before) / 10000.0;
     if (ms >= 1.0) fprintf(out, "# thread %lu%s cpu_ms %.1f\n", t.tid, t.tid == g_mainTid ? " (main)" : "", ms);
   }
-  HMODULE mods[1024]; DWORD need = 0;
+  HMODULE mods[1024];
+  DWORD need = 0;
   if (EnumProcessModules(GetCurrentProcess(), mods, sizeof(mods), &need)) {
     for (DWORD i = 0; i < need / sizeof(HMODULE); i++) {
-      MODULEINFO mi{}; char name[MAX_PATH] = {};
+      MODULEINFO mi{};
+      char name[MAX_PATH] = {};
       GetModuleInformation(GetCurrentProcess(), mods[i], &mi, sizeof(mi));
       GetModuleFileNameA(mods[i], name, MAX_PATH);
       fprintf(out, "module %08X %08X %s\n", (unsigned)(uintptr_t)mi.lpBaseOfDll, (unsigned)mi.SizeOfImage, name);
@@ -240,7 +292,8 @@ void End(const char* label) {
     fprintf(out, "%u", kv.second);
     for (uint64_t a : kv.first) {
       uint32_t r = (uint32_t)a, t = (uint32_t)(a >> 32);
-      if (t) fprintf(out, " %X>%X", r, t); else fprintf(out, " %X", r);
+      if (t) fprintf(out, " %X>%X", r, t);
+      else fprintf(out, " %X", r);
     }
     fprintf(out, "\n");
   }
@@ -248,4 +301,4 @@ void End(const char* label) {
   g_samples.clear();
 }
 
-} // namespace Sampler
+}  // namespace Sampler

@@ -10,8 +10,7 @@ inline bool ZFSL_Active() {
   static int state = -1;
   if (state < 0) {
     HMODULE self = nullptr;
-    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                       (LPCSTR)&ZFSL_Active, &self);
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&ZFSL_Active, &self);
     char buf[MAX_PATH] = {};
     GetModuleFileNameA(self, buf, MAX_PATH);
     std::string path = buf, lower = buf;

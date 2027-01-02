@@ -19,7 +19,6 @@ bool g_saveNotice = true;
 
 static const DWORD kSavedFor = 2200, kFade = 600;
 
-
 static enum { N_NONE, N_SAVING, N_SAVED } g_state = N_NONE;
 static DWORD g_since = 0;
 static bool g_finished = false;
@@ -50,8 +49,14 @@ static bool Polish() {
   return archolos || scripts;
 }
 
-void SaveNotice_Begin() { g_state = N_SAVING; g_since = GetTickCount(); g_finished = false; }
-void SaveNotice_Done() { if (g_state == N_SAVING) g_finished = true; }
+void SaveNotice_Begin() {
+  g_state = N_SAVING;
+  g_since = GetTickCount();
+  g_finished = false;
+}
+void SaveNotice_Done() {
+  if (g_state == N_SAVING) g_finished = true;
+}
 
 // for a new world, and so that the sign is not on the picture of the next save
 void SaveNotice_Hide() {
@@ -60,17 +65,27 @@ void SaveNotice_Hide() {
 }
 
 static void Dot(int x, int y, const char* text, int light, int alpha) {
-  g_view->SetFontColor(zCOLOR((unsigned char)(255 * light / 255), (unsigned char)(225 * light / 255), (unsigned char)(170 * light / 255), (unsigned char)alpha));
+  g_view->SetFontColor(
+      zCOLOR((unsigned char)(255 * light / 255), (unsigned char)(225 * light / 255), (unsigned char)(170 * light / 255), (unsigned char)alpha));
   g_view->Print(x, y, text);
 }
 
 void SaveNotice_OnFrame() {
   if (g_state == N_NONE || !screen || InSession()) return;
-  if (!g_saveNotice) { g_state = N_NONE; return; }
+  if (!g_saveNotice) {
+    g_state = N_NONE;
+    return;
+  }
   const DWORD now = GetTickCount();
-  if (g_state == N_SAVING && g_finished) { g_state = N_SAVED; g_since = now; }
+  if (g_state == N_SAVING && g_finished) {
+    g_state = N_SAVED;
+    g_since = now;
+  }
   const DWORD age = now - g_since;
-  if (g_state == N_SAVED && age >= kSavedFor) { SaveNotice_Hide(); return; }
+  if (g_state == N_SAVED && age >= kSavedFor) {
+    SaveNotice_Hide();
+    return;
+  }
   if (!SaveNotice_View()) return;
   g_view->ClrPrintwin();
   int alpha = 255;
@@ -109,4 +124,4 @@ zCView* SaveNotice_View() {
   return g_view;
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

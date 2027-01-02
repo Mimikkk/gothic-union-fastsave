@@ -31,15 +31,17 @@ namespace GOTHIC_ENGINE {
 static enum { J_NONE, J_WRITING, J_WRITTEN, J_SETTLING, J_TAKEN } g_state = J_NONE;
 static int g_slot = 0;
 static std::string g_folder;
-static std::vector<std::string> g_files;     // what this save has to write
-static bool g_fromManager = false;           // CGameManager saves and writes SAVEINFO.SAV in the end, the console does not
-static bool g_protected = false;             // the older save stands aside. Not when another program uses its folder
+static std::vector<std::string> g_files;  // what this save has to write
+static bool g_fromManager = false;        // CGameManager saves and writes SAVEINFO.SAV in the end, the console does not
+static bool g_protected = false;          // the older save stands aside. Not when another program uses its folder
 static bool g_writeFailed = false;
 static HANDLE g_worker = nullptr;
 static bool g_settled = false;
 
 // both processes see this page
-struct Shared { volatile LONG gameDone; };
+struct Shared {
+  volatile LONG gameDone;
+};
 static const LONG kFine = 1, kBad = 2;
 static Shared* g_shared = nullptr;
 static DWORD g_gameId = 0;
@@ -118,7 +120,8 @@ void PreviousSave_Copied() {
     bool later = (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
     for (const std::string& name : g_files) later = later || !_stricmp(name.c_str(), f.cFileName);
     WIN32_FILE_ATTRIBUTE_DATA copy{};
-    if (later || (GetFileAttributesExA((g_folder + '\\' + f.cFileName).c_str(), GetFileExInfoStandard, &copy) && (copy.nFileSizeLow || !f.nFileSizeLow))) continue;
+    if (later || (GetFileAttributesExA((g_folder + '\\' + f.cFileName).c_str(), GetFileExInfoStandard, &copy) && (copy.nFileSizeLow || !f.nFileSizeLow)))
+      continue;
     WriteFailed(f.cFileName, 0);
   } while (FindNextFileA(all, &f));
   FindClose(all);
@@ -147,9 +150,15 @@ void PreviousSave_Protect(int slot) {
   if (!g_shared) return;
   g_shared->gameDone = 0;
   // the clone failed, or Windows made none: the same save once more
-  if (g_state == J_WRITING && g_folder == folder) { if (g_protected) Slots::Renew(folder); return; }
+  if (g_state == J_WRITING && g_folder == folder) {
+    if (g_protected) Slots::Renew(folder);
+    return;
+  }
   g_protected = Slots::Protect(folder);
-  if (!g_protected) Diag::Log("!!! KeepPreviousSave: the older save of slot %d cannot be kept. Another program uses its folder, or there is a folder of yours with .old in its name", slot);
+  if (!g_protected)
+    Diag::Log(
+        "!!! KeepPreviousSave: the older save of slot %d cannot be kept. Another program uses its folder, or there is a folder of yours with .old in its name",
+        slot);
   g_files = { "SAVEHDR.SAV", "SAVEDAT.SAV", WorldFile() };
   if (g_fromManager) g_files.push_back("SAVEINFO.SAV");
   g_folder = folder;
@@ -164,7 +173,9 @@ bool PreviousSave_Take(int slot, std::string& folder) {
   g_state = J_TAKEN;
   return true;
 }
-void PreviousSave_Taken() { if (g_state == J_TAKEN) g_state = J_NONE; }
+void PreviousSave_Taken() {
+  if (g_state == J_TAKEN) g_state = J_NONE;
+}
 
 bool PreviousSave_Pending() { return g_state != J_NONE; }
 
@@ -231,7 +242,10 @@ static void Settled() {
     g_worker = nullptr;
   }
   g_state = J_NONE;
-  if (g_settled) { SaveNotice_Done(); return; }
+  if (g_settled) {
+    SaveNotice_Done();
+    return;
+  }
   Diag::Log("!!! KeepPreviousSave: slot %d could not be saved%s", g_slot, g_protected ? ", the older save is back" : "");
   LogTrouble();
   PreviousSave_ShowFailed(g_protected);
@@ -239,7 +253,10 @@ static void Settled() {
 
 // Whoever asked for the save has written SAVEINFO.SAV and the picture by now. true = the clone was told so just now
 bool PreviousSave_GameDone() {
-  if (g_state == J_WRITING && !g_shared->gameDone) { g_shared->gameDone = g_writeFailed ? kBad : kFine; return true; }
+  if (g_state == J_WRITING && !g_shared->gameDone) {
+    g_shared->gameDone = g_writeFailed ? kBad : kFine;
+    return true;
+  }
   if (g_state != J_WRITTEN) return false;
   g_state = J_SETTLING;
   g_worker = CreateThread(nullptr, 0, SettleThread, nullptr, 0, nullptr);
@@ -262,7 +279,7 @@ void PreviousSave_Wait() {
 // of scripts and other plugins (SCRPTSAVE.SAV, TRIGGERS.SAV, ...) were written only once, right after the clone began: they are put back.
 static std::vector<std::pair<std::string, std::string>> g_gameFiles;
 static std::string g_gameFolder;
-static const DWORD kLargeFile = 8 << 20;     // only other worlds are that large, and those come from "current"
+static const DWORD kLargeFile = 8 << 20;  // only other worlds are that large, and those come from "current"
 
 void PreviousSave_TakeGameFiles(int slot) {
   g_gameFiles.clear();
@@ -276,7 +293,10 @@ void PreviousSave_TakeGameFiles(int slot) {
     if (f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY || f.nFileSizeHigh || f.nFileSizeLow > kLargeFile) continue;
     if (!_stricmp(f.cFileName, "SAVEHDR.SAV") || !_stricmp(f.cFileName, "SAVEDAT.SAV") || !_stricmp(f.cFileName, world.c_str())) continue;
     FILE* file = fopen((g_gameFolder + '\\' + f.cFileName).c_str(), "rb");
-    if (!file) { Diag::Log("!!! %s of slot %d cannot be read, so the older one is used", f.cFileName, slot); continue; }
+    if (!file) {
+      Diag::Log("!!! %s of slot %d cannot be read, so the older one is used", f.cFileName, slot);
+      continue;
+    }
     std::string content;
     char part[4096];
     for (size_t n; (n = fread(part, 1, sizeof(part), file)) > 0;) content.append(part, n);
@@ -305,11 +325,12 @@ void __fastcall ReadSaves_h(void* self, void* edx) {
   if (first && g_optMode[OPT_KeepPrevious]) {
     first = false;
     for (const Slots::Left& slot : Slots::Repair(SavesFolder())) {
-      if (!slot.unfinished && GetFileAttributesA((slot.folder + ".old").c_str()) != INVALID_FILE_ATTRIBUTES) continue;   // a copy of the player
-      Diag::Log("KeepPreviousSave: %s: %s", slot.folder.c_str(), slot.unfinished ? "the last save was cut short, the older one is back" : "the last save is complete, the older one is the previous one now");
+      if (!slot.unfinished && GetFileAttributesA((slot.folder + ".old").c_str()) != INVALID_FILE_ATTRIBUTES) continue;  // a copy of the player
+      Diag::Log("KeepPreviousSave: %s: %s", slot.folder.c_str(),
+                slot.unfinished ? "the last save was cut short, the older one is back" : "the last save is complete, the older one is the previous one now");
     }
   }
   Hook_ReadSaves(self, edx);
 }
 
-} // namespace GOTHIC_ENGINE
+}  // namespace GOTHIC_ENGINE

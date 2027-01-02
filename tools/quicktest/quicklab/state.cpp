@@ -20,20 +20,32 @@ using namespace Gothic_II_Addon;
 namespace {
 using Word = unsigned;
 struct None {};
-template <class T> struct Fields { static constexpr bool known = false; };
-#define X(type, parent) template <> struct Fields<type> { static constexpr bool known = true; using Base = parent; \
-  template <class D> static void all(D& d, type* p) { (void)d; (void)p;
+template <class T> struct Fields {
+  static constexpr bool known = false;
+};
+#define X(type, parent)                                 \
+  template <> struct Fields<type> {                     \
+    static constexpr bool known = true;                 \
+    using Base = parent;                                \
+    template <class D> static void all(D& d, type* p) { \
+      (void)d;                                          \
+      (void)p;
 #define F(field) d.put(#field, p->field);
-#define E } };
+#define E \
+  }       \
+  }       \
+  ;
 #include "fields.inc"
 #undef X
 #undef F
 #undef E
 // Objects that belong to exactly one other: written inside it instead of by name.
-template <class T> constexpr bool Owned = std::is_same_v<T, oCNpcTalent> || std::is_same_v<T, oCSpell> || std::is_same_v<T, oCMag_Book> || std::is_same_v<T, zCRoute> || std::is_same_v<T, zCModelAniActive> ||
-  std::is_same_v<T, zCRigidBody> || std::is_same_v<T, TNpcSlot> || std::is_same_v<T, oCNpc::oCNpcTimedOverlay> || std::is_same_v<T, oCMission::TMisStatus>;
+template <class T> constexpr bool Owned = std::is_same_v<T, oCNpcTalent> || std::is_same_v<T, oCSpell> || std::is_same_v<T, oCMag_Book> ||
+                                          std::is_same_v<T, zCRoute> || std::is_same_v<T, zCModelAniActive> || std::is_same_v<T, zCRigidBody> ||
+                                          std::is_same_v<T, TNpcSlot> || std::is_same_v<T, oCNpc::oCNpcTimedOverlay> ||
+                                          std::is_same_v<T, oCMission::TMisStatus>;
 
-const char* where = "";   // for a crash in the middle
+const char* where = "";  // for a crash in the middle
 const std::string* doing;
 
 std::string clean(const zSTRING& s) {
@@ -99,10 +111,15 @@ public:
   }
   template <class T> bool value(T* p) {
     if (!p) return false;
-    if (Word(p) >= 0xFFFF0000) { row += "none"; return true; }   // zCModelAniActive::nextAniOverride
+    if (Word(p) >= 0xFFFF0000) {
+      row += "none";
+      return true;
+    }  // zCModelAniActive::nextAniOverride
     if (const auto found = ids.find(p); found != ids.end()) row += '@' + found->second;
-    else if constexpr (std::is_same_v<std::remove_cv_t<T>, zSTRING>) { if (clean(*p).empty()) return false; row += clean(*p); }
-    else if constexpr (std::is_same_v<std::remove_cv_t<T>, zCModelAni>) row += clean(p->aniName);
+    else if constexpr (std::is_same_v<std::remove_cv_t<T>, zSTRING>) {
+      if (clean(*p).empty()) return false;
+      row += clean(*p);
+    } else if constexpr (std::is_same_v<std::remove_cv_t<T>, zCModelAni>) row += clean(p->aniName);
     else if constexpr (std::is_same_v<std::remove_cv_t<T>, zCPolygon>) {
       zCMesh* mesh = ogame->GetGameWorld()->bspTree.mesh;
       const Word away = mesh && mesh->polyArray ? Word(p) - Word(mesh->polyArray) : ~0u;
@@ -110,14 +127,18 @@ public:
     } else row += "set";
     return true;
   }
-  bool value(const zSTRING& s) { const std::string text = clean(s); row += text; return !text.empty(); }
+  bool value(const zSTRING& s) {
+    const std::string text = clean(s);
+    row += text;
+    return !text.empty();
+  }
   bool value(const zVEC2& v) { return floats(&v.n[0], 2); }
   bool value(const zVEC3& v) { return floats(&v.n[0], 3); }
   bool value(const zVEC4& v) { return floats(&v.n[0], 4); }
   bool value(const zMAT4& m) { return floats(reinterpret_cast<const float*>(&m), 16); }
   bool value(const zMAT3& m) { return floats(reinterpret_cast<const float*>(&m), 9); }
   bool value(const zTBBox3D& b) { return floats(reinterpret_cast<const float*>(&b), 6); }
-  bool value(const zTBSphere3D& s) { return s.radius < 1e30f && floats(reinterpret_cast<const float*>(&s), 4); }   // else it was never worked out
+  bool value(const zTBSphere3D& s) { return s.radius < 1e30f && floats(reinterpret_cast<const float*>(&s), 4); }  // else it was never worked out
   bool value(const zCQuat& q) { return floats(reinterpret_cast<const float*>(&q), 4); }
   bool value(const zCOLOR& c) {
     char text[12];
@@ -126,7 +147,12 @@ public:
     return reinterpret_cast<const Word&>(c) != 0;
   }
 
-  void begin(const char* name) { row += '\t'; row += prefix; row += name; row += '='; }
+  void begin(const char* name) {
+    row += '\t';
+    row += prefix;
+    row += name;
+    row += '=';
+  }
   template <class V> void plain(const char* name, const V& v) {
     const size_t before = row.size();
     begin(name);
@@ -152,22 +178,31 @@ public:
     else structure(name, v);
   }
   template <class T> void put(const char* name, T*& p) {
-    if constexpr (Owned<T>) { if (p) nested(std::string(name) + ".", p); }
-    else if constexpr (std::is_void_v<T> || std::is_function_v<T>) { if (p) text(name, ids.count(reinterpret_cast<const void*>(p)) ? "@" + ids[reinterpret_cast<const void*>(p)] : "set"); }
-    else if constexpr (std::is_base_of_v<zCVisual, T>) { if (p) text(name, className(p) + ":" + look(p)); }
-    else plain(name, p);
+    if constexpr (Owned<T>) {
+      if (p) nested(std::string(name) + ".", p);
+    } else if constexpr (std::is_void_v<T> || std::is_function_v<T>) {
+      if (p) text(name, ids.count(reinterpret_cast<const void*>(p)) ? "@" + ids[reinterpret_cast<const void*>(p)] : "set");
+    } else if constexpr (std::is_base_of_v<zCVisual, T>) {
+      if (p) text(name, className(p) + ":" + look(p));
+    } else plain(name, p);
   }
   template <class T, size_t N> void put(const char* name, T (&v)[N]) {
     for (size_t i = 0; i < N; ++i) put((std::string(name) + "[" + std::to_string(i) + "]").c_str(), v[i]);
   }
-  template <class T> void put(const char* name, zCArray<T>& v) { many(name, v.GetNum(), [&](int i) -> T& { return v[i]; }); }
-  template <class T> void put(const char* name, zCArraySort<T>& v) { many(name, v.GetNum(), [&](int i) -> T& { return v[i]; }); }
+  template <class T> void put(const char* name, zCArray<T>& v) {
+    many(name, v.GetNum(), [&](int i) -> T& { return v[i]; });
+  }
+  template <class T> void put(const char* name, zCArraySort<T>& v) {
+    many(name, v.GetNum(), [&](int i) -> T& { return v[i]; });
+  }
   template <class T> void put(const char* name, zCList<T>& v) { chain(name, v.next); }
   template <class T> void put(const char* name, zCListSort<T>& v) { chain(name, v.next); }
 
   template <class T> void structure(const char* name, T& v) {
-    if constexpr (std::is_same_v<T, zSTRING> || std::is_same_v<T, zVEC2> || std::is_same_v<T, zVEC3> || std::is_same_v<T, zVEC4> || std::is_same_v<T, zMAT4> || std::is_same_v<T, zMAT3> || std::is_same_v<T, zTBBox3D> ||
-           std::is_same_v<T, zTBSphere3D> || std::is_same_v<T, zCQuat> || std::is_same_v<T, zCOLOR>) plain(name, v);
+    if constexpr (std::is_same_v<T, zSTRING> || std::is_same_v<T, zVEC2> || std::is_same_v<T, zVEC3> || std::is_same_v<T, zVEC4> || std::is_same_v<T, zMAT4> ||
+                  std::is_same_v<T, zMAT3> || std::is_same_v<T, zTBBox3D> || std::is_same_v<T, zTBSphere3D> || std::is_same_v<T, zCQuat> ||
+                  std::is_same_v<T, zCOLOR>)
+      plain(name, v);
     else skipped.insert(prefix + name);
   }
   template <class L> void chain(const char* name, L* first) {
@@ -184,10 +219,12 @@ public:
       text(name, std::to_string(n));
       for (int i = 0; i < n && i < 64; ++i) {
         const std::string in = std::string(name) + "[" + std::to_string(i) + "].";
-        if constexpr (std::is_pointer_v<T>) { if (get(i)) nested(in, get(i)); }
-        else nested(in, &get(i));
+        if constexpr (std::is_pointer_v<T>) {
+          if (get(i)) nested(in, get(i));
+        } else nested(in, &get(i));
       }
-    } else if constexpr (std::is_arithmetic_v<T> || std::is_pointer_v<T> || std::is_same_v<T, zSTRING> || std::is_same_v<T, zVEC3> || std::is_same_v<T, zCOLOR>) {
+    } else if constexpr (std::is_arithmetic_v<T> || std::is_pointer_v<T> || std::is_same_v<T, zSTRING> || std::is_same_v<T, zVEC3> ||
+                         std::is_same_v<T, zCOLOR>) {
       const std::string before = std::move(row);
       row.clear();
       std::vector<std::string> all;
@@ -200,7 +237,8 @@ public:
         row.clear();
       }
       // The engine turns the order of these round with every load. A route, which has a list of ways too, keeps its own.
-      if (!std::strcmp(name, "touchVobList") || !std::strcmp(name, "containList") || !std::strcmp(name, "wayList") && prefix.empty()) std::sort(all.begin(), all.end());
+      if (!std::strcmp(name, "touchVobList") || !std::strcmp(name, "containList") || !std::strcmp(name, "wayList") && prefix.empty())
+        std::sort(all.begin(), all.end());
       row = before;
       begin(name);
       row += std::to_string(n) + ":";
@@ -250,7 +288,7 @@ public:
     if (p) fields(p);
     close();
   }
-  void object(const std::string& name, zCObject* o);   // by its real class
+  void object(const std::string& name, zCObject* o);  // by its real class
 };
 
 using Writer = void (*)(Dump&, zCObject*);
@@ -264,7 +302,10 @@ std::unordered_map<zCClassDef*, Writer>& writers() {
   for (int i = 0; i < zCClassDef::classDefList->GetNum(); ++i) {
     zCClassDef* type = (*zCClassDef::classDefList)[i];
     for (zCClassDef* c = type; c; c = c->baseClassDef)
-      if (const auto found = byName.find(clean(c->className)); found != byName.end()) { all[type] = found->second; break; }
+      if (const auto found = byName.find(clean(c->className)); found != byName.end()) {
+        all[type] = found->second;
+        break;
+      }
   }
   return all;
 }
@@ -276,14 +317,18 @@ void Dump::object(const std::string& name, zCObject* o) {
   prefix = before;
 }
 
-struct Thing { zCVob* vob; zCVob* parent; const char* state; };
+struct Thing {
+  zCVob* vob;
+  zCVob* parent;
+  const char* state;
+};
 
 void walk(zCTree<zCVob>* node, zCVob* parent, std::vector<Thing>& out) {
   for (auto* child = node->firstChild; child; child = child->next) {
     auto* effect = zDYNAMIC_CAST<oCVisualFX>(child->data);
-    auto* particles = zDYNAMIC_CAST<zCParticleFX>(child->data->visual);   // isOneShotFX: zCParticleFX::StopEmitterOutput 0x5AEDA0 was called
-    const bool over = effect && effect->isDeleted || particles && particles->isOneShotFX && child->data->dontWriteIntoArchive;   // fades away
-    out.push_back({child->data, parent, over ? "fading" : "tree"});
+    auto* particles = zDYNAMIC_CAST<zCParticleFX>(child->data->visual);  // isOneShotFX: zCParticleFX::StopEmitterOutput 0x5AEDA0 was called
+    const bool over = effect && effect->isDeleted || particles && particles->isOneShotFX && child->data->dontWriteIntoArchive;  // fades away
+    out.push_back({ child->data, parent, over ? "fading" : "tree" });
     walk(child, child->data, out);
   }
 }
@@ -292,7 +337,7 @@ std::string place(zCVob* vob) {
   char text[60];
   const zMAT4& m = vob->trafoObjToWorld;
   zVEC3 at(m[0][3], m[1][3], m[2][3]);
-  if (!vob->homeWorld && derived(vob, oCNpc::classDef)) at = static_cast<oCNpc*>(vob)->state.aiStatePosition;   // whoever sleeps stands at 0,0,0
+  if (!vob->homeWorld && derived(vob, oCNpc::classDef)) at = static_cast<oCNpc*>(vob)->state.aiStatePosition;  // whoever sleeps stands at 0,0,0
   std::snprintf(text, sizeof(text), "@%.0f,%.0f,%.0f", at[0], at[1], at[2]);
   return text;
 }
@@ -309,7 +354,8 @@ void model(Dump& d, zCModel* m, bool dead) {
   d.text("protos", text);
   text.clear();
   for (int i = 0; i < m->nodeList.GetNum(); ++i)
-    if (auto* n = m->nodeList[i]; n->nodeVisual && n->protoNode && n->nodeVisual != n->protoNode->visual) text += clean(n->protoNode->nodeName) + ":" + className(n->nodeVisual) + ":" + look(n->nodeVisual) + ";";
+    if (auto* n = m->nodeList[i]; n->nodeVisual && n->protoNode && n->nodeVisual != n->protoNode->visual)
+      text += clean(n->protoNode->nodeName) + ":" + className(n->nodeVisual) + ":" + look(n->nodeVisual) + ";";
   d.text("nodes", text);
   text.clear();
   for (int i = 0; i < m->attachedVobList.GetNum(); ++i) {
@@ -328,13 +374,13 @@ struct Everything {
   void owned(zCVob* vob, zCVob* owner, const std::string& id) {
     if (!vob || d.ids.count(vob)) return;
     d.ids[vob] = id;
-    things.push_back({vob, owner, "held"});
+    things.push_back({ vob, owner, "held" });
   }
   void name() {
     where = "names";
     walk(&world->globalVobTree, nullptr, things);
     for (auto* n = world->voblist_npcs->next; n; n = n->next)
-      if (!n->data->homeWorld) things.push_back({n->data, nullptr, "asleep"});   // some keep the node of a tree that they are no longer in
+      if (!n->data->homeWorld) things.push_back({ n->data, nullptr, "asleep" });  // some keep the node of a tree that they are no longer in
     std::unordered_map<int, int> kinds;
     for (auto& t : things)
       if (derived(t.vob, oCNpc::classDef)) ++kinds[static_cast<oCNpc*>(t.vob)->instanz];
@@ -413,7 +459,8 @@ struct Everything {
         d.object("em.", vob->eventManager);
         for (int i = 0; i < vob->eventManager->messageList.GetNum(); ++i) d.object("em[" + std::to_string(i) + "].", vob->eventManager->messageList[i]);
       }
-      if (vob->visual && derived(vob->visual, zCModel::classDef)) model(d, static_cast<zCModel*>(vob->visual), derived(vob, oCNpc::classDef) && static_cast<oCNpc*>(vob)->attribute[0] <= 0);
+      if (vob->visual && derived(vob->visual, zCModel::classDef))
+        model(d, static_cast<zCModel*>(vob->visual), derived(vob, oCNpc::classDef) && static_cast<oCNpc*>(vob)->attribute[0] <= 0);
       d.close();
     }
     // The other way round: a leaf that holds something the world does not have.
@@ -433,7 +480,9 @@ struct Everything {
       const size_t before = d.row.size();
       const int n = s->ele;
       const auto one = [&](int k, int v) {
-        const auto found = s->flags & zPAR_FLAG_CONST ? d.ids.end() : d.ids.find(reinterpret_cast<void*>(v));   // a constant is no address, even when something lies at 0x80000000
+        const auto found = s->flags & zPAR_FLAG_CONST
+                               ? d.ids.end()
+                               : d.ids.find(reinterpret_cast<void*>(v));  // a constant is no address, even when something lies at 0x80000000
         const std::string name = n > 1 ? "v[" + std::to_string(k) + "]" : "v";
         if (found != d.ids.end()) d.text(name.c_str(), "@" + found->second);
         else d.put(name.c_str(), v);
@@ -445,8 +494,10 @@ struct Everything {
         for (int k = 0; k < n; ++k) d.put(("v[" + std::to_string(k) + "]").c_str(), n > 1 ? s->floatdata[k] : s->single_floatdata);
       else if (s->type == zPAR_TYPE_STRING)
         for (int k = 0; k < n && s->stringdata; ++k) d.text(("v[" + std::to_string(k) + "]").c_str(), clean(s->stringdata[k]));
-      else if (s->type == zPAR_TYPE_INSTANCE) { if (void* p = s->adr) d.text("v", d.ids.count(p) ? "@" + d.ids[p] : "set"); }
-      else if (s->type == zPAR_TYPE_FUNC && (n < 2 || s->flags & zPAR_FLAG_CONST)) d.put("v", s->single_intdata);   // the ele of a function counts its parameters
+      else if (s->type == zPAR_TYPE_INSTANCE) {
+        if (void* p = s->adr) d.text("v", d.ids.count(p) ? "@" + d.ids[p] : "set");
+      } else if (s->type == zPAR_TYPE_FUNC && (n < 2 || s->flags & zPAR_FLAG_CONST))
+        d.put("v", s->single_intdata);  // the ele of a function counts its parameters
       if (d.row.size() > before) d.close();
     }
   }
@@ -526,7 +577,10 @@ struct Everything {
     d.whole("game", "rooms", ogame->portalman);
     d.whole("game", "talk", &oCInformationManager::GetInformationManager());
     d.whole("game", "world", world);
-    d.line("game", "objects that the world counts, but does not have", "n=" + std::to_string(world->numVobsInWorld - std::count_if(things.begin(), things.end(), [](const Thing& t) { return (!std::strcmp(t.state, "tree") || !std::strcmp(t.state, "fading")); })));
+    d.line("game", "objects that the world counts, but does not have",
+           "n=" + std::to_string(world->numVobsInWorld - std::count_if(things.begin(), things.end(), [](const Thing& t) {
+                                   return (!std::strcmp(t.state, "tree") || !std::strcmp(t.state, "fading"));
+                                 })));
     d.whole("game", "waynet", world->wayNet);
     d.whole("game", "player", world->csPlayer);
     for (auto* n = world->csPlayer ? world->csPlayer->playList.next : nullptr; n; n = n->next) d.whole("cutscene", d.ids[n->data], n->data);
@@ -559,8 +613,9 @@ struct Everything {
     for (auto* n = rtnMan->rtnList.next; n; n = n->next) d.whole("rtn", d.ids[n->data], n->data);
     list("routines", rtnMan->rtnList.next);
     list("routines active", rtnMan->activeList.next);
-    if (auto* next = rtnMan->nextEntryNode; next && next->data) d.line("game", "next routine", "at=" + std::to_string(next->data->hour1 * 60 + next->data->min1));
-    zCListSort<oCRtnManager::TRtn_WayBox>* boxes[] = {rtnMan->wayboxListX.next, rtnMan->wayboxListY.next, rtnMan->wayboxListZ.next};
+    if (auto* next = rtnMan->nextEntryNode; next && next->data)
+      d.line("game", "next routine", "at=" + std::to_string(next->data->hour1 * 60 + next->data->min1));
+    zCListSort<oCRtnManager::TRtn_WayBox>* boxes[] = { rtnMan->wayboxListX.next, rtnMan->wayboxListY.next, rtnMan->wayboxListZ.next };
     for (int axis = 0; axis < 3; ++axis) {
       order.clear();
       for (auto* n = boxes[axis]; n; n = n->next) {
@@ -576,7 +631,10 @@ struct Everything {
       d.line("list", ("wayboxes " + std::to_string(axis)).c_str(), Dump::joined(order));
     }
     order.clear();
-    const auto routine = [](oCGame::TObjectRoutine* r) { return clean(r->objName) + ":" + std::to_string(r->hour1) + ":" + std::to_string(r->min1) + "=" + std::to_string(r->stateNum) + "/" + std::to_string(r->type); };
+    const auto routine = [](oCGame::TObjectRoutine* r) {
+      return clean(r->objName) + ":" + std::to_string(r->hour1) + ":" + std::to_string(r->min1) + "=" + std::to_string(r->stateNum) + "/" +
+             std::to_string(r->type);
+    };
     for (auto* n = ogame->objRoutineList.next; n; n = n->next) order.push_back(routine(n->data));
     d.line("list", "object routines", Dump::joined(order));
     if (ogame->currentObjectRoutine && ogame->currentObjectRoutine->data) d.line("game", "object routine now", routine(ogame->currentObjectRoutine->data));
@@ -613,7 +671,7 @@ struct Everything {
       zCClassDef* c = (*zCClassDef::classDefList)[i];
       if (c->numLivingObjects) d.line("living", clean(c->className), "size=" + std::to_string(c->classSize) + "	n=" + std::to_string(c->numLivingObjects));
     }
-    std::map<std::string, int> lost;   // items and characters that nothing in the world has any more
+    std::map<std::string, int> lost;  // items and characters that nothing in the world has any more
     std::vector<zCVob*> found(1 << 17);
     MEMORY_BASIC_INFORMATION m;
     for (char* at = nullptr; VirtualQuery(at, &m, sizeof(m)); at = static_cast<char*>(m.BaseAddress) + m.RegionSize) {
@@ -622,7 +680,8 @@ struct Everything {
       const size_t n = peopleAndItemsIn(m, found.data(), found.size());
       lab::probing = false;
       for (size_t i = 0; i < n; ++i)
-        if (!d.ids.count(found[i])) ++lost[found[i]->type == zVOB_TYPE_NSC ? "npc:" + clean(found[i]->objectName) : symbol(static_cast<oCItem*>(found[i])->instanz)];
+        if (!d.ids.count(found[i]))
+          ++lost[found[i]->type == zVOB_TYPE_NSC ? "npc:" + clean(found[i]->objectName) : symbol(static_cast<oCItem*>(found[i])->instanz)];
     }
     for (auto& [name, n] : lost) d.line("lost", name, "n=" + std::to_string(n));
   }
@@ -641,7 +700,7 @@ void write() {
   const std::string path = target + ".new";
   if (fopen_s(&out, path.c_str(), "wb")) return;
   std::setvbuf(out, nullptr, _IOFBF, 1 << 20);
-  auto* all = new Everything;   // left alone after a crash
+  auto* all = new Everything;  // left alone after a crash
   all->d.out = out;
   doing = &all->d.row;
   const auto part = [&](const char* name, void (Everything::*what)()) {
@@ -670,8 +729,8 @@ void write() {
 int crash(EXCEPTION_POINTERS* e) {
   if (out) std::fclose(out);
   if (!fopen_s(&out, target.c_str(), "wb")) {
-    std::fprintf(out, "CRASH\t%s\tcode=%08lX\tat=%p\taddress=%08X\t%s\n", where, e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress, unsigned(e->ExceptionRecord->ExceptionInformation[1]),
-          doing ? doing->c_str() : "");
+    std::fprintf(out, "CRASH\t%s\tcode=%08lX\tat=%p\taddress=%08X\t%s\n", where, e->ExceptionRecord->ExceptionCode, e->ExceptionRecord->ExceptionAddress,
+                 unsigned(e->ExceptionRecord->ExceptionInformation[1]), doing ? doing->c_str() : "");
     std::fclose(out);
   }
   out = nullptr;
@@ -682,6 +741,8 @@ int crash(EXCEPTION_POINTERS* e) {
 namespace state {
 void write(const std::string& path) {
   target = path;
-  __try { ::write(); } __except (crash(GetExceptionInformation())) {}
+  __try {
+    ::write();
+  } __except (crash(GetExceptionInformation())) {}
 }
 }

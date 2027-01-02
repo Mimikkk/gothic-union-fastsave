@@ -25,20 +25,16 @@ void Check(bool ok, const char* what, int line) {
 
 constexpr uint64_t MB(uint64_t n) { return n << 20; }
 
-template <typename Addr>
-struct Region {
+template <typename Addr> struct Region {
   Addr base;
   Addr size;
   bool isFree;
 };
 
-template <typename Addr>
-AddressSpace::Info WalkMap(const std::vector<Region<Addr>>& map) {
+template <typename Addr> AddressSpace::Info WalkMap(const std::vector<Region<Addr>>& map) {
   size_t i = 0;
   return AddressSpace::Walk<Addr>([&](Addr a, Addr& base, Addr& size, bool& isFree) {
-    while (i < map.size() && static_cast<Addr>(map[i].base + map[i].size) <= a &&
-           static_cast<Addr>(map[i].base + map[i].size) > map[i].base)
-      ++i;
+    while (i < map.size() && static_cast<Addr>(map[i].base + map[i].size) <= a && static_cast<Addr>(map[i].base + map[i].size) > map[i].base) ++i;
     if (i >= map.size() || map[i].base != a) return false;
     base = map[i].base;
     size = map[i].size;
@@ -53,9 +49,9 @@ AddressSpace::Info WalkMap(const std::vector<Region<Addr>>& map) {
 void TestWineWow64Wraparound() {
   const std::vector<Region<uint32_t>> map = {
     { 0x00010000u, 0x1FFF0000u, false },  // ~512 MB used
-    { 0x20000000u, 0x2BC00000u, true  },  // 700 MB free
+    { 0x20000000u, 0x2BC00000u, true },   // 700 MB free
     { 0x4BC00000u, 0x42400000u, false },  // 1060 MB used
-    { 0x8E000000u, 0x71000000u, true  },  // 1808 MB free (largest block)
+    { 0x8E000000u, 0x71000000u, true },   // 1808 MB free (largest block)
     { 0xFF000000u, 0x01000000u, false },  // 16 MB reserved; wraps base + size to 0 in 32-bit
   };
 
@@ -139,42 +135,81 @@ void TestGenuineLowMemoryAndFragmentation() {
   // Just below 2 * limitMB (499 MB) walks once and sees healthy VA -> no warning.
   int walks = 0;
   AddressSpace::Info va{};
-  CHECK(!AddressSpace::CheckLowMemory(250, 50, status(499), [&]() { ++walks; return AddressSpace::Info{ 499, 200 }; }, va));
+  CHECK(!AddressSpace::CheckLowMemory(
+      250, 50, status(499),
+      [&]() {
+        ++walks;
+        return AddressSpace::Info{ 499, 200 };
+      },
+      va));
   CHECK(walks == 1);
   CHECK(va.freeMB == 499 && va.largestBlockMB == 200);
 
   // Genuine low total VA -> warns with exact walked numbers.
   walks = 0;
-  CHECK(AddressSpace::CheckLowMemory(250, 50, status(180), [&]() { ++walks; return AddressSpace::Info{ 180, 120 }; }, va));
+  CHECK(AddressSpace::CheckLowMemory(
+      250, 50, status(180),
+      [&]() {
+        ++walks;
+        return AddressSpace::Info{ 180, 120 };
+      },
+      va));
   CHECK(walks == 1);
   CHECK(va.freeMB == 180 && va.largestBlockMB == 120);
 
   // Wrapped GlobalMemoryStatusEx (3 MB) when real VA is also genuinely low (180 MB) -> reports real 180 MB, not 3 MB.
   walks = 0;
-  CHECK(AddressSpace::CheckLowMemory(250, 50, status(3), [&]() { ++walks; return AddressSpace::Info{ 180, 120 }; }, va));
+  CHECK(AddressSpace::CheckLowMemory(
+      250, 50, status(3),
+      [&]() {
+        ++walks;
+        return AddressSpace::Info{ 180, 120 };
+      },
+      va));
   CHECK(walks == 1);
   CHECK(va.freeMB == 180 && va.largestBlockMB == 120);
 
   // Enough total VA (300 MB) but fragmented (largest block 40 MB < 50 MB) -> warns.
   walks = 0;
-  CHECK(AddressSpace::CheckLowMemory(250, 50, status(300), [&]() { ++walks; return AddressSpace::Info{ 300, 40 }; }, va));
+  CHECK(AddressSpace::CheckLowMemory(
+      250, 50, status(300),
+      [&]() {
+        ++walks;
+        return AddressSpace::Info{ 300, 40 };
+      },
+      va));
   CHECK(walks == 1);
   CHECK(va.freeMB == 300 && va.largestBlockMB == 40);
 
   // Large limitMB must not overflow 2 * limitMB in 32-bit arithmetic.
   walks = 0;
-  CHECK(AddressSpace::CheckLowMemory(0x80000000u, 50, status(2000), [&]() { ++walks; return AddressSpace::Info{ 2000, 1000 }; }, va));
+  CHECK(AddressSpace::CheckLowMemory(
+      0x80000000u, 50, status(2000),
+      [&]() {
+        ++walks;
+        return AddressSpace::Info{ 2000, 1000 };
+      },
+      va));
   CHECK(walks == 1);
 
   // Small limitMB where 2 * limitMB < needBlockMB still catches missing contiguous block.
   walks = 0;
-  CHECK(AddressSpace::CheckLowMemory(10, 50, status(30), [&]() { ++walks; return AddressSpace::Info{ 30, 30 }; }, va));
+  CHECK(AddressSpace::CheckLowMemory(
+      10, 50, status(30),
+      [&]() {
+        ++walks;
+        return AddressSpace::Info{ 30, 30 };
+      },
+      va));
   CHECK(walks == 1);
 }
 
 void TestInvalidMemoryStatus() {
   int walks = 0;
-  auto walk = [&]() { ++walks; return AddressSpace::Info{ 2200, 1500 }; };
+  auto walk = [&]() {
+    ++walks;
+    return AddressSpace::Info{ 2200, 1500 };
+  };
   AddressSpace::Info va{};
 
   // GlobalMemoryStatusEx failure.
@@ -186,13 +221,21 @@ void TestInvalidMemoryStatus() {
 
   // Zero total virtual memory.
   walks = 0;
-  auto zeroTotal = [](uint64_t& avail, uint64_t& total) { avail = 0; total = 0; return true; };
+  auto zeroTotal = [](uint64_t& avail, uint64_t& total) {
+    avail = 0;
+    total = 0;
+    return true;
+  };
   CHECK(AddressSpace::FreeMB(0, zeroTotal, walk) == 2200);
   CHECK(walks == 1);
 
   // Underflowed ullAvailVirtual > ullTotalVirtual.
   walks = 0;
-  auto underflow = [](uint64_t& avail, uint64_t& total) { avail = ~0ull; total = 0xFFFE0000ull; return true; };
+  auto underflow = [](uint64_t& avail, uint64_t& total) {
+    avail = ~0ull;
+    total = 0xFFFE0000ull;
+    return true;
+  };
   CHECK(!AddressSpace::CheckLowMemory(250, 50, underflow, walk, va));
   CHECK(walks == 1 && va.freeMB == 2200);
   CHECK(AddressSpace::FreeMB(1200, underflow, walk) == 2200);
@@ -202,8 +245,7 @@ void TestInvalidMemoryStatus() {
 void TestWalkEdgeCases() {
   // 32-bit wraparound where the top region itself is MEM_FREE: must count it and break without looping.
   const std::vector<Region<uint32_t>> topFree = {
-    { 0x00010000u, 0xEFFF0000u, false },
-    { 0xF0000000u, 0x10000000u, true  },  // 256 MB at top of 32-bit space; base + size wraps to 0
+    { 0x00010000u, 0xEFFF0000u, false }, { 0xF0000000u, 0x10000000u, true },  // 256 MB at top of 32-bit space; base + size wraps to 0
   };
   const AddressSpace::Info top = WalkMap(topFree);
   CHECK(top.freeMB == 256);
@@ -211,7 +253,7 @@ void TestWalkEdgeCases() {
 
   // Multi-region sum exceeding 4 GiB in 64-bit verifies uint64_t accumulation does not truncate at 32 bits.
   const std::vector<Region<uint64_t>> wide = {
-    { 0x00010000ull, MB(3072), true  },
+    { 0x00010000ull, MB(3072), true },
     { 0x00010000ull + MB(3072), MB(16), false },
     { 0x00010000ull + MB(3088), MB(2048), true },
   };
@@ -243,14 +285,21 @@ void TestMinTracker() {
   CHECK(fresh.Value() == 0);
 
   auto mkStatus = [](uint64_t mb) {
-    return [mb](uint64_t& avail, uint64_t& total) { avail = MB(mb); total = 0xFFFE0000ull; return true; };
+    return [mb](uint64_t& avail, uint64_t& total) {
+      avail = MB(mb);
+      total = 0xFFFE0000ull;
+      return true;
+    };
   };
 
   // Healthy Windows: zero walks across SessionBegin, TreeScope, and SessionEnd.
   {
     AddressSpace::MinTracker t;
     int walks = 0;
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ 0, 0 }; };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ 0, 0 };
+    };
     for (uint64_t mb : { 2500ull, 2420ull, 2460ull }) t.Sample(500, mkStatus(mb), walk);
     t.Finish(walk);
     CHECK(walks == 0);
@@ -263,8 +312,15 @@ void TestMinTracker() {
     AddressSpace::MinTracker t;
     int walks = 0;
     uint64_t cur = 450;
-    auto st = [&](uint64_t& avail, uint64_t& total) { avail = MB(cur); total = 0xFFFE0000ull; return true; };
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ static_cast<unsigned>(cur), 100 }; };
+    auto st = [&](uint64_t& avail, uint64_t& total) {
+      avail = MB(cur);
+      total = 0xFFFE0000ull;
+      return true;
+    };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ static_cast<unsigned>(cur), 100 };
+    };
     for (uint64_t mb : { 450ull, 420ull, 390ull, 350ull }) {
       cur = mb;
       t.Sample(500, st, walk);
@@ -280,7 +336,10 @@ void TestMinTracker() {
     AddressSpace::MinTracker t;
     int walks = 0;
     unsigned realMB = 400;
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ realMB, 100 }; };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ realMB, 100 };
+    };
     auto fail = [](uint64_t&, uint64_t&) { return false; };
     t.Sample(500, mkStatus(400), walk);
     CHECK(walks == 1 && t.trust == AddressSpace::Trust::Trusted && t.Value() == 400);
@@ -297,7 +356,10 @@ void TestMinTracker() {
     AddressSpace::MinTracker t;
     int walks = 0;
     unsigned realMB = 150;
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ realMB, 80 }; };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ realMB, 80 };
+    };
     t.Sample(500, mkStatus(450), walk);
     CHECK(walks == 1 && t.trust == AddressSpace::Trust::Untrusted && t.Value() == 150);
     t.Sample(500, mkStatus(450), walk);
@@ -312,7 +374,10 @@ void TestMinTracker() {
     AddressSpace::MinTracker t;
     int walks = 0;
     unsigned realMB = 2500;
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ realMB, 1808 }; };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ realMB, 1808 };
+    };
     for (int i = 0; i < 20; ++i) t.Sample(500, mkStatus(3), walk);
     CHECK(walks == 1);
     CHECK(t.trust == AddressSpace::Trust::Untrusted);
@@ -328,7 +393,10 @@ void TestMinTracker() {
     AddressSpace::MinTracker t;
     int walks = 0;
     unsigned realMB = 2400;
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ realMB, 1800 }; };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ realMB, 1800 };
+    };
     t.Sample(500, mkStatus(600), walk);
     CHECK(walks == 0 && t.Value() == 600);
     for (int i = 0; i < 10; ++i) t.Sample(500, mkStatus(3), walk);
@@ -343,7 +411,10 @@ void TestMinTracker() {
     AddressSpace::MinTracker t;
     int walks = 0;
     auto fail = [](uint64_t&, uint64_t&) { return false; };
-    auto walk = [&]() { ++walks; return AddressSpace::Info{ 1900, 1200 }; };
+    auto walk = [&]() {
+      ++walks;
+      return AddressSpace::Info{ 1900, 1200 };
+    };
     t.Sample(500, fail, walk);
     t.Sample(500, fail, walk);
     t.Finish(walk);
@@ -385,7 +456,7 @@ void TestLiveWin32() {
 }
 #endif
 
-} // namespace
+}  // namespace
 
 int main() {
   TestWineWow64Wraparound();

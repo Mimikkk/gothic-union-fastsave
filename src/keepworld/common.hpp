@@ -16,19 +16,19 @@ template <class R = void, class... A> R virt(void* o, unsigned slot, A... args) 
 // True from the start of a load until its end while it keeps the living world. Turns false when the engine has to load after all,
 // so ask again at every hook and be ready to do the engine's work for real then.
 bool fast();
-bool brief();   // fast(), and over before anybody could look at a loading screen
-bool otherScripts();   // they have not as many dialogs as the savegame of this load, so the engine reads those and the variables: half a second
-std::string savegameFolder();   // of the load that runs
-std::string content(const std::string& path);   // of a file, empty when it cannot be read
-bool checks();   // mode 2: do the engine's work as well, compare, write every difference to the log
-double now();    // ms
-void log(const char* format, ...);   // zFastSaveLoad.log; "WRONG" at the start of a line fails the test
+bool brief();                  // fast(), and over before anybody could look at a loading screen
+bool otherScripts();           // they have not as many dialogs as the savegame of this load, so the engine reads those and the variables: half a second
+std::string savegameFolder();  // of the load that runs
+std::string content(const std::string& path);  // of a file, empty when it cannot be read
+bool checks();                                 // mode 2: do the engine's work as well, compare, write every difference to the log
+double now();                                  // ms
+void log(const char* format, ...);             // zFastSaveLoad.log; "WRONG" at the start of a line fails the test
 
 // ---- What the rest of the plugin does for this part, see KeepWorld.cpp
-bool chosen(bool save);          // FastKeepWorld = 2 leaves every second load and save to the other way
-void waitForSaves();             // also for one that a clone of the game writes
-void variablesRead();            // the script variables are those of the savegame now
-const unsigned char* beneath(Word address);   // the first 5 bytes of a function, as if this plugin had not hooked it
+bool chosen(bool save);                      // FastKeepWorld = 2 leaves every second load and save to the other way
+void waitForSaves();                         // also for one that a clone of the game writes
+void variablesRead();                        // the script variables are those of the savegame now
+const unsigned char* beneath(Word address);  // the first 5 bytes of a function, as if this plugin had not hooked it
 // FastRoutines, FastListRemove and FastVarReset remember what is in the lists of the world. While a list is cut short they have to be off.
 struct ListsCutShort {
   ListsCutShort();
@@ -59,6 +59,6 @@ struct Part {
   void (*forget)();    // the snapshot is gone, also in the middle of a load that failed
 };
 extern const Part fires, ways, globals, talks, view;
-bool flamesStay();   // fires.cpp: what burns goes on burning during a load that keeps the world
-extern unsigned skipped;   // bit N switches off the Nth part of the list in quickload.cpp, for comparisons
+bool flamesStay();        // fires.cpp: what burns goes on burning during a load that keeps the world
+extern unsigned skipped;  // bit N switches off the Nth part of the list in quickload.cpp, for comparisons
 }

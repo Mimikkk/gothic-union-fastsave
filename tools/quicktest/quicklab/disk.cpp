@@ -46,7 +46,8 @@ BOOL WINAPI copy(const char* from, const char* to, BOOL keep) {
   WIN32_FILE_ATTRIBUTE_DATA about{};
   char path[MAX_PATH]{};
   GetFullPathNameA(to, MAX_PATH, path, nullptr);
-  if (state == Fine || !savegame(std::wstring(path, path + std::strlen(path))) || !GetFileAttributesExA(from, GetFileExInfoStandard, &about) || room(about.nFileSizeLow) == about.nFileSizeLow)
+  if (state == Fine || !savegame(std::wstring(path, path + std::strlen(path))) || !GetFileAttributesExA(from, GetFileExInfoStandard, &about) ||
+      room(about.nFileSizeLow) == about.nFileSizeLow)
     return copyFile(from, to, keep);
   if (state == Off) powerOff();
   SetLastError(ERROR_DISK_FULL);
@@ -86,7 +87,7 @@ std::string killClone(int after) {
   Sleep(after);
   int killed = 0;
   const HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-  PROCESSENTRY32 one{sizeof(one)};
+  PROCESSENTRY32 one{ sizeof(one) };
   for (BOOL more = Process32First(all, &one); more; more = Process32Next(all, &one))
     if (one.th32ParentProcessID == game)
       if (const HANDLE process = OpenProcess(PROCESS_TERMINATE, FALSE, one.th32ProcessID)) killed += TerminateProcess(process, 1) != 0, CloseHandle(process);

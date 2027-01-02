@@ -21,7 +21,10 @@ else()
   target_sources(zFastSaveLoad PRIVATE src/KeepWorld.cpp ${KEEPWORLD})
 endif()
 target_link_libraries(zFastSaveLoad PRIVATE gothic_api union_api_lib)
-target_compile_options(zFastSaveLoad PRIVATE /bigobj /W3 /wd4005 /wd4996 /utf-8 /Zi)
+# The same warnings in all plugins, and none about the headers of Union (4740: their assembler). 4456 to 4459: a short name may hide another one.
+# cargo xtask build --strict makes errors of them
+option(STRICT "warnings are errors" OFF)
+target_compile_options(zFastSaveLoad PRIVATE /bigobj /W4 /wd4996 /wd4740 /wd4456 /wd4457 /wd4458 /wd4459 /utf-8 /external:I${CMAKE_CURRENT_SOURCE_DIR}/deps /external:W0 /Zi $<$<BOOL:${STRICT}>:/WX>)
 # /PDBALTPATH: no path of this PC in the DLL
 target_link_options(zFastSaveLoad PRIVATE /DEBUG /PDBALTPATH:%_PDB% /MAP:zFastSaveLoad.map /OPT:REF /OPT:ICF)   # PDB for crash dumps, map for tools/crash.py
 target_compile_definitions(zFastSaveLoad PRIVATE _CRT_SECURE_NO_WARNINGS)
