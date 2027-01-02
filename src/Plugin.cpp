@@ -922,7 +922,7 @@ int __fastcall MenuRun_h(void* self, void* edx) {
 }
 
 // ================================================================ settings
-// They live in Gothic.ini, section [ZFASTSAVELOAD], and in the menu of Union (menu\menu.pl makes it). A key that is not there has its default.
+// They live in Gothic.ini, section [ZFASTSAVELOAD], and in the menu of Union (menu\menu.toml has its texts). A key that is not there has its default.
 // The engine keeps all of them in memory, because the menu shows 0 for a missing one, but only what differs from the default is written.
 static std::map<std::string, int> g_defaults;  // in capital letters
 static int Setting(const char* key, int def) {

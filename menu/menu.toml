@@ -1,0 +1,312 @@
+# The menu "Union & Plugins" > "Mimikkk plugins" > "Fast Save". The .d files next to this one are made from it:  cargo xtask menu fastsave
+# They belong next to the DLL, in System\Autorun. Union reads them at every start.
+#
+# key: of Gothic.ini, section [ZFASTSAVELOAD]. line: what stands at the bottom, at most 52 letters. choices: 0 | 1 ..., without them Off | On.
+# engines: only these have the option, without it all.
+
+[menu]
+layout = "pages"
+dll = "zFastSaveLoad"
+section = "ZFASTSAVELOAD"
+name = "Fast Save"
+line = { en = "Faster loading and saving", pl = "Szybsze wczytywanie i zapisywanie" }
+# the options differ between the games, so each has a file of its own: -g1.d and -g2a.d
+each_engine = true
+# the line of the entries that lead from the first page to the others
+more = { en = "Single speedups, to look for a problem.", pl = "Pojedyncze przyspieszenia, do szukania problemu." }
+# of an option without its own
+choices = { en = "Off|On", pl = "Wył.|Wł." }
+
+[[page]]
+name = "Main"
+title = { en = "FAST SAVE", pl = "FAST SAVE" }
+
+[[page.option]]
+key = "LoadNotice"
+name = { en = "While loading", pl = "Podczas wczytywania" }
+line = { en = "The loading screen, or only a sign. Safe.", pl = "Ekran ładowania albo sam napis. Bezpieczne." }
+choices = { en = "Screen|Sign", pl = "Ekran|Napis" }
+
+[[page.option]]
+key = "DeathLoad"
+name = { en = "Space after dying", pl = "Spacja po śmierci" }
+line = { en = "Space loads the newest save, arrows choose. Safe.", pl = "Spacja wczytuje, strzałki wybierają. Bezpieczne." }
+
+[[page.option]]
+key = "SaveNotice"
+name = { en = "Sign after saving", pl = "Napis po zapisie" }
+line = { en = "Says that the save is complete. Safe.", pl = "Mówi, że zapis jest gotowy. Bezpieczne." }
+
+[[page.option]]
+key = "SaveWhilePlaying"
+name = { en = "Play on while saving", pl = "Graj dalej podczas zapisu" }
+line = { en = "Off: the game waits until the save is complete.", pl = "Wył.: gra stoi, aż zapis będzie gotowy." }
+
+[[page.option]]
+key = "KeepPreviousSave"
+name = { en = "Keep the previous save", pl = "Zachowaj poprzedni zapis" }
+line = { en = "The older save stays on the disk. Leave it on.", pl = "Starszy zapis zostaje na dysku. Lepiej zostawić." }
+
+[[page.option]]
+key = "FastKeepWorld"
+engines = ["G2A"]
+name = { en = "Keep the world", pl = "Zachowaj świat" }
+line = { en = "Much faster reloads. Experimental.", pl = "Dużo szybsze wczytanie. Eksperymentalne." }
+
+[[page.option]]
+key = "FastKeepObjects"
+name = { en = "Keep decorations", pl = "Zachowaj dekoracje" }
+line = { en = "Reloads keep trees and houses. Safe to switch off.", pl = "Nie buduje od nowa drzew i domów. Można wyłączyć." }
+
+[[page.option]]
+key = "WorldCacheFile"
+name = { en = "File for each world", pl = "Plik dla każdego świata" }
+line = { en = "Faster loads from the menu. Safe to switch off.", pl = "Szybsze wczytanie z menu. Można wyłączyć." }
+
+[[page.option]]
+key = "FixSkyCrash"
+name = { en = "Fix for a crash of the sky", pl = "Poprawka awarii nieba" }
+line = { en = "Repairs a crash of the engine. Leave it on.", pl = "Naprawia awarię silnika. Zostaw włączone." }
+
+[[page]]
+name = "Loading1"
+title = { en = "LOADING 1", pl = "WCZYTYWANIE 1" }
+# stands after every line of this page
+ending = { en = " Safe.", pl = " Bezpieczne." }
+
+[[page.option]]
+key = "FastFileRead"
+name = { en = "Read files in blocks", pl = "Czytanie plików blokami" }
+line = { en = "Fewer and larger reads.", pl = "Mniej odczytów, za to większych." }
+
+[[page.option]]
+key = "FastLineRead"
+name = { en = "Read lines at once", pl = "Czytanie całych linii" }
+line = { en = "Text is not read letter by letter.", pl = "Nie czyta litera po literze." }
+
+[[page.option]]
+key = "FastSkip"
+name = { en = "Skip unused text", pl = "Pomijanie zbędnego tekstu" }
+line = { en = "Jumps over text that is not needed.", pl = "Przeskakuje niepotrzebny tekst." }
+
+[[page.option]]
+key = "FastBufferRead"
+name = { en = "Read from memory", pl = "Czytanie z pamięci" }
+line = { en = "Reads data in memory in one piece.", pl = "Czyta dane w pamięci w jednym kawałku." }
+
+[[page.option]]
+key = "FastWords"
+name = { en = "Split words", pl = "Dzielenie na słowa" }
+line = { en = "Splits lines into words faster.", pl = "Szybciej dzieli linie na słowa." }
+
+[[page.option]]
+key = "FastStringMap"
+name = { en = "Names of properties", pl = "Nazwy właściwości" }
+line = { en = "Finds the names in a save faster.", pl = "Szybciej znajduje nazwy w zapisie." }
+
+[[page.option]]
+key = "FastFileExists"
+name = { en = "Missing files", pl = "Brakujące pliki" }
+line = { en = "Remembers which files do not exist.", pl = "Pamięta, których plików nie ma." }
+
+[[page.option]]
+key = "FastLoadCopy"
+name = { en = "Copy the save aside", pl = "Kopiowanie zapisu obok" }
+line = { en = "Another thread copies the files of the save.", pl = "Pliki zapisu kopiuje drugi wątek." }
+
+[[page.option]]
+key = "FastInfoSort"
+name = { en = "List of dialogs", pl = "Lista dialogów" }
+line = { en = "Sorts the dialogs only once.", pl = "Sortuje dialogi tylko raz." }
+
+[[page.option]]
+key = "FastInventoryLoad"
+name = { en = "Inventories", pl = "Ekwipunki" }
+line = { en = "Fewer searches for items.", pl = "Mniej szukania przedmiotów." }
+
+[[page.option]]
+key = "FastItemScripts"
+name = { en = "Scripts of items", pl = "Skrypty przedmiotów" }
+line = { en = "One run for each kind of item.", pl = "Raz na rodzaj przedmiotu." }
+
+[[page.option]]
+key = "FastScriptHooks"
+engines = ["G2A"]
+name = { en = "Script hooks of items", pl = "Dodatki skryptów" }
+line = { en = "Checks what mods add faster.", pl = "Szybciej sprawdza dodatki modów." }
+
+[[page.option]]
+key = "FastWaypointLoad"
+name = { en = "Waypoints while loading", pl = "Punkty trasy z pliku" }
+line = { en = "Puts the waypoints in order once.", pl = "Układa punkty trasy tylko raz." }
+
+[[page.option]]
+key = "FastFirstPicture"
+engines = ["G2A"]
+name = { en = "Picture without waiting", pl = "Obraz bez czekania" }
+line = { en = "Half a second less after a load.", pl = "Pół sekundy mniej po wczytaniu." }
+
+[[page]]
+name = "Loading2"
+title = { en = "LOADING 2", pl = "WCZYTYWANIE 2" }
+# stands after every line of this page
+ending = { en = " Safe.", pl = " Bezpieczne." }
+
+[[page.option]]
+key = "FastGroundTraces"
+name = { en = "Ground below objects", pl = "Podłoże pod obiektami" }
+line = { en = "Remembers where the ground is.", pl = "Pamięta, gdzie jest podłoże." }
+
+[[page.option]]
+key = "FastLightCache"
+name = { en = "Memory of lights", pl = "Pamięć świateł" }
+line = { en = "Does not empty what is empty.", pl = "Nie czyści tego, co puste." }
+
+[[page.option]]
+key = "FastLightPolys"
+engines = ["G2A"]
+name = { en = "Reach of lights", pl = "Zasięg świateł" }
+line = { en = "Computes it once instead of three times.", pl = "Liczy go raz zamiast trzy razy." }
+
+[[page.option]]
+key = "FastRayTree"
+engines = ["G2A"]
+name = { en = "Search trees", pl = "Drzewa wyszukiwania" }
+line = { en = "Builds them faster.", pl = "Szybciej je buduje." }
+
+[[page.option]]
+key = "FastRayCacheList"
+name = { en = "List of traces", pl = "Lista promieni" }
+line = { en = "Removes characters without a search.", pl = "Usuwa postacie bez szukania." }
+
+[[page.option]]
+key = "FastZoneSort"
+name = { en = "Zones of sound and fog", pl = "Strefy dźwięku i mgły" }
+line = { en = "Sorts them faster.", pl = "Szybciej je sortuje." }
+
+[[page.option]]
+key = "FastVarReset"
+name = { en = "Script variables", pl = "Zmienne skryptów" }
+line = { en = "Clears old references faster.", pl = "Szybciej czyści stare odwołania." }
+
+[[page.option]]
+key = "FastNpcDelete"
+engines = ["G2A"]
+name = { en = "Remove characters", pl = "Usuwanie postaci" }
+line = { en = "Does not load their models first.", pl = "Nie wczytuje najpierw ich modeli." }
+
+[[page.option]]
+key = "FastListRemove"
+name = { en = "Items of new characters", pl = "Przedmioty nowych postaci" }
+line = { en = "Fewer searches in long lists.", pl = "Mniej szukania w długich listach." }
+
+[[page.option]]
+key = "FastRoutines"
+name = { en = "Daily routines", pl = "Plany dnia" }
+line = { en = "Finds the routine of a character at once.", pl = "Od razu znajduje plan dnia postaci." }
+
+[[page.option]]
+key = "FastAniSearch"
+name = { en = "Animations by name", pl = "Animacje po nazwie" }
+line = { en = "Uses a table.", pl = "Korzysta z tabeli." }
+
+[[page.option]]
+key = "FastAniInit"
+engines = ["G1"]
+name = { en = "Names of animations", pl = "Nazwy animacji" }
+line = { en = "Once for each kind of model.", pl = "Raz dla każdego modelu." }
+
+[[page.option]]
+key = "FastWorldLists"
+engines = ["G1"]
+name = { en = "New objects", pl = "Nowe obiekty" }
+line = { en = "Finds their place at once.", pl = "Od razu znajduje ich miejsce." }
+
+[[page.option]]
+key = "FastMeshLookup"
+name = { en = "Loaded meshes", pl = "Wczytane siatki" }
+line = { en = "Finds meshes that are already there.", pl = "Znajduje siatki, które już są." }
+
+[[page]]
+name = "Rest"
+title = { en = "SAVING AND PLAYING", pl = "ZAPIS I GRA" }
+# stands after every line of this page
+ending = { en = " Safe.", pl = " Bezpieczne." }
+
+[[page.option]]
+key = "FastBufferWrite"
+name = { en = "Write to memory", pl = "Zapis do pamięci" }
+line = { en = "Saving: writes whole bytes.", pl = "Zapis: pisze całe bajty." }
+
+[[page.option]]
+key = "FastFileWrite"
+engines = ["G1"]
+name = { en = "Write in blocks", pl = "Zapis blokami" }
+line = { en = "Saving: fewer, larger writes.", pl = "Zapis: rzadziej, ale więcej naraz." }
+
+[[page.option]]
+key = "FastSaveCopy"
+name = { en = "No needless copies", pl = "Bez zbędnych kopii" }
+line = { en = "Saving: copies fewer files.", pl = "Zapis: kopiuje mniej plików." }
+
+[[page.option]]
+key = "FastFireSave"
+name = { en = "Fires stay lit", pl = "Ognie się palą" }
+line = { en = "Saving: does not put out the fires.", pl = "Zapis: nie gasi ognisk." }
+
+[[page.option]]
+key = "FastLogSave"
+engines = ["G2A"]
+name = { en = "Log of quests", pl = "Dziennik zadań" }
+line = { en = "Saving: finds the entries faster.", pl = "Zapis: szybciej znajduje wpisy." }
+
+[[page.option]]
+key = "FastHeap"
+name = { en = "Memory for small blocks", pl = "Pamięć na małe bloki" }
+line = { en = "Faster memory for loads and saves.", pl = "Szybsza pamięć dla gry." }
+
+[[page.option]]
+key = "FastProtect"
+name = { en = "Memory protection", pl = "Ochrona pamięci" }
+line = { en = "Leaves out needless calls.", pl = "Pomija zbędne wywołania." }
+
+[[page.option]]
+key = "FastNearestWaypoint"
+name = { en = "Nearest waypoint", pl = "Najbliższy punkt trasy" }
+line = { en = "Also makes playing smoother.", pl = "Pomaga też w płynności gry." }
+
+[[page.option]]
+key = "FastWaypoints"
+engines = ["G1"]
+name = { en = "Waypoints by name", pl = "Punkty trasy po nazwie" }
+line = { en = "Finds them in a table.", pl = "Szuka ich w tabeli." }
+
+[[page.option]]
+key = "FastSymbolLookup"
+name = { en = "Script symbols", pl = "Symbole skryptów" }
+line = { en = "Finds them by name faster.", pl = "Szybciej znajduje je po nazwie." }
+
+[[page.option]]
+key = "FastClassLookup"
+name = { en = "Classes of objects", pl = "Klasy obiektów" }
+line = { en = "Finds them by name faster.", pl = "Szybciej znajduje je po nazwie." }
+
+[[page.option]]
+key = "FastNameCompare"
+name = { en = "Compare names", pl = "Porównywanie nazw" }
+line = { en = "Faster comparison of names.", pl = "Szybciej porównuje nazwy." }
+
+[[page.option]]
+key = "FastConcat"
+name = { en = "Put texts together", pl = "Łączenie tekstów" }
+line = { en = "Asks for memory only once.", pl = "Prosi o pamięć tylko raz." }
+
+[[page.option]]
+key = "FastUpper"
+name = { en = "Capital letters", pl = "Wielkie litery" }
+line = { en = "Turns 16 letters at a time.", pl = "Zamienia 16 liter naraz." }
+
+[[page.option]]
+key = "FastMonitorLookup"
+name = { en = "List of monitors", pl = "Lista monitorów" }
+line = { en = "Asks Windows less often.", pl = "Rzadziej pyta o nie Windows." }

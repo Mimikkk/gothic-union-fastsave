@@ -2,7 +2,7 @@
 // One source for two engines: Gothic II Night of the Raven 2.6 (also Archolos) and Gothic I 1.08k_mod.
 //   ENG(a, b)       a for Gothic II, b for Gothic I: addresses and places of fields. Comments have the numbers of Gothic II
 //   ENGINE_G1       1 = this is the build for Gothic I
-// tools\engine looks up the counterpart of an address or field.
+// cargo xtask engine looks up the counterpart of an address or field.
 #ifdef ZFSL_G1
 #define ENGINE_G1 1
 #define ENG(g2, g1) g1

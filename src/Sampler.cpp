@@ -1,7 +1,7 @@
 // Sampling profiler for the game's main thread.
 // A background thread suspends the main thread ~1000x/s, copies its stack and records every dword that
 // looks like a return address (points into executable code and is preceded by a CALL instruction).
-// Symbolization and filtering of stale frames happen offline (tools/flame.py) using gothic-api Names.txt.
+// Symbolization and filtering of stale frames happen offline (cargo xtask profile) using gothic-api Names.txt.
 // Nothing is allocated while the main thread is suspended (it may hold the heap lock).
 
 #include <Windows.h>

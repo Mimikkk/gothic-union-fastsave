@@ -68,7 +68,7 @@ the table into it to change it, while the game is closed. Keys with their defaul
 | `KeepResourcesMinFreeMB` | 1200 | `KeepResources` is skipped below this much free address space |
 | `LowMemoryWarningMB` | 250 | Shows a message when less address space than this is free, or no block of 50 MB: the game would soon crash while saving or loading. 0 = off |
 | `FixSkyCrash` | 1 | Resets the engine's table of clipped vertices before it overflows (crashes in `zCPolygon::ClipToFrustum` / `ClipToPlane`) |
-| `Profiler` | 0 | 1 = sampling profiler, view the dumps with `tools\flame.py` |
+| `Profiler` | 0 | 1 = sampling profiler, view the dumps with `cargo xtask profile` |
 
 ## The previous save
 

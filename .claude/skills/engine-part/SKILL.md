@@ -46,7 +46,7 @@ A `Part` (`common.hpp`) saves work around that: `fires`, `ways`, `globals`, `tal
 ## Steps
 
 1. **Prove the cost.** The log has the time of every step, `Profiler = 1` the rest. No number, no shortcut.
-2. **Read the machine code** (`tools\dis.py`), not only the headers of the Gothic API. Write down every side effect, globals and order included.
+2. **Read the machine code** (`cargo xtask dis`), not only the headers of the Gothic API. Write down every side effect, globals and order included.
 3. **Find what the savegame does not hold**: the hour's routine of somebody asleep, whether a lamp burns, transparency, whom a character fights, which
    door a way leads through. The engine creates these while it loads, so an object that stays has to get them too. Most bugs came from here.
 4. **Find who else is there.** GD3D11, Union, KmLib, zUtilities and zParserExtender patch the same functions. The lines "is also hooked by" in the log
@@ -54,7 +54,7 @@ A `Part` (`common.hpp`) saves work around that: `fires`, `ways`, `globals`, `tal
 5. **One option for each change**, with a key, a letter, a row in `docs\SETTINGS.md`, and 0 for exactly the engine's way.
 6. **Write the check first**: with 3 the option does the engine's work as well, compares, and logs every difference with `!!!` or `WRONG`.
 7. **Break it on purpose once** and see the check fail. Otherwise the check proves nothing.
-8. **Test** in the game with the scripts of `docs\TESTS.md` (`keep_world*.txt` for `FastKeepWorld`), and with `quicktest check` if `tools\quicktest` is there.
+8. **Test** in the game with the scripts of `docs\TESTS.md` (`keep_world*.txt` for `FastKeepWorld`), and with `cargo xtask quicktest check`.
    Read in the log that the shortcut ran. A pass on the engine's way is no pass.
 
 ## Leave Gothic I alone

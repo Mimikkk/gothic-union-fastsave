@@ -14,11 +14,11 @@ All three ship a Union options menu (normally Options → Union). It is untested
 If it doesn't, edit the `[ZUTILITIES]`, `[UNION_VOB_LOCATOR]` and `[ITEMMAP]` sections while the game is closed.
 
 ```powershell
-tools\install-plugins.ps1           # install (game must be closed; Gothic.ini is backed up first)
-tools\install-plugins.ps1 -Remove   # remove the VDFs again
+cargo xtask extras            # install (game must be closed; Gothic.ini is backed up first)
+cargo xtask extras --remove   # remove the VDFs again
 ```
 
-Existing sections in `Gothic.ini` are never overwritten, so re-running the script keeps your in-game changes.
+Existing sections in `Gothic.ini` are never overwritten, so running it again keeps your in-game changes.
 
 Not installed on purpose:
 - **zMiscUtils:** its `PostLoadDelay=750` would undo Archolos' own 500 ms post-load setting.

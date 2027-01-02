@@ -396,7 +396,7 @@ static void WriteReport() {
         g_extra(&Put);
       } __except (EXCEPTION_EXECUTE_HANDLER) { Put("(options unavailable)\r\n"); }
     }
-    Put("\r\npossible call stack (return addresses on the stack, may contain stale ones; tools\\crash.py adds names):\r\n");
+    Put("\r\npossible call stack (return addresses on the stack, may contain stale ones; cargo xtask crash adds names):\r\n");
     PutAddr("  ", c.Eip, "\r\n");
     PutStack();
     Put("\r\nbreadcrumbs, newest last:\r\n");

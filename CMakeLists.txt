@@ -26,5 +26,12 @@ target_link_libraries(zFastSaveLoad PRIVATE gothic_api union_api_lib)
 option(STRICT "warnings are errors" OFF)
 target_compile_options(zFastSaveLoad PRIVATE /bigobj /W4 /wd4996 /wd4740 /wd4456 /wd4457 /wd4458 /wd4459 /utf-8 /external:I${CMAKE_CURRENT_SOURCE_DIR}/deps /external:W0 /Zi $<$<BOOL:${STRICT}>:/WX>)
 # /PDBALTPATH: no path of this PC in the DLL
-target_link_options(zFastSaveLoad PRIVATE /DEBUG /PDBALTPATH:%_PDB% /MAP:zFastSaveLoad.map /OPT:REF /OPT:ICF)   # PDB for crash dumps, map for tools/crash.py
+target_link_options(zFastSaveLoad PRIVATE /DEBUG /PDBALTPATH:%_PDB% /MAP:zFastSaveLoad.map /OPT:REF /OPT:ICF)   # PDB for crash dumps, map for cargo xtask crash
 target_compile_definitions(zFastSaveLoad PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# Without the game: cargo xtask check fastsave. The free addresses, and the folders of the savegames in an empty folder
+add_executable(address_space EXCLUDE_FROM_ALL tests/address_space.cpp)
+target_compile_options(address_space PRIVATE /W3 /utf-8)
+add_executable(slots EXCLUDE_FROM_ALL tests/slots.cpp)
+target_compile_options(slots PRIVATE /W3 /utf-8)
+target_compile_definitions(slots PRIVATE _CRT_SECURE_NO_WARNINGS)

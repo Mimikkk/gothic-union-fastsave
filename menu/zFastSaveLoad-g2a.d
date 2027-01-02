@@ -5,7 +5,7 @@ META
   Namespace = zFastSaveLoad;
 };
 
-// Made by menu\menu.pl of zFastSaveLoad, so changes here get lost. https://github.com/Mimikkk/gothic-union-fastsave
+// Made by cargo xtask menu from menu\menu.toml, so changes here get lost. https://github.com/Mimikkk/gothic-union-fastsave
 
 const int Row_PY = 1250;
 const int Row_DY = 340;

@@ -1,5 +1,5 @@
 // Savegame folders under every possible interruption: the save stops, or a call of Windows fails, at every single step.
-//   slots_test.exe <empty folder> [quick]     quick: without a second interruption during the repair
+//   slots <empty folder> [quick]     quick: without a second interruption during the repair
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
@@ -113,7 +113,7 @@ void wait(DWORD) {}
 #define FindClose fake::findClose
 #define GetFileAttributesA fake::attributes
 #define Sleep fake::wait
-#include "../../src/Slots.cpp"
+#include "../src/Slots.cpp"
 #undef CreateFileA
 #undef WriteFile
 #undef FlushFileBuffers

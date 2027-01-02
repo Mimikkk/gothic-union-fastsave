@@ -1,5 +1,5 @@
 // Free virtual address space walking and GlobalMemoryStatusEx fallback checks (including Wine WoW64 wraparound).
-#include "../../src/AddressSpace.h"
+#include "../src/AddressSpace.h"
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>

@@ -1,4 +1,4 @@
-# level change timing: options off / defaults / also KeepResourcesOnChangeLevel, two rounds. Ends with a crash (tests crash.py)
+# level change timing: options off / defaults / also KeepResourcesOnChangeLevel, two rounds. Ends with a crash (tests cargo xtask crash)
 opts 1
 opt FastStringMap 3
 load 17

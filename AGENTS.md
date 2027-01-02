@@ -6,25 +6,10 @@ functions of the engine with ones that give the same result. The savegames stay 
 | Folder | What it is |
 |---|---|
 | `src\` | The plugin, C++20, 32-bit. Every file says at its top what it does. `Plugin.cpp` has the settings and the sessions, `Common.h` the list of options, `Engine.h` the two engines |
-| `tests\` | Scripts for the test driver in `src\SelfTest.cpp` |
-| `tools\` | `dev.ps1` builds and installs, `selftest.ps1` plays a script in your game, Python tools read crashes, profiles and savegames, `engine\` (Rust) looks into the engines |
-| `tools\quicktest\` | Plays in hidden copies of the game and compares the plugin with the game alone. C#, and a C++ library for the game |
+| `tests\` | Scripts for the test driver in `src\SelfTest.cpp`, for `cargo xtask play` and `quicktest`. `*.cpp`: tests without the game |
+| `menu\menu.toml` | The menu of Union. `cargo xtask menu` makes the `.d` files, never change these by hand |
 | `docs\` | Settings, tests, measurements, other plugins |
 | `deps\` | Submodules `union-api` and `gothic-api` |
-
-## Build
-
-`tools\dev.ps1` builds the plugin **and installs it** into the game of `$Archolos` in `tools\common.ps1` or of `$env:GOTHIC_DIR`. Only to build, in a prompt of Visual Studio for
-x86, as GitHub Actions does it:
-
-```powershell
-cmake -S . -B build -G Ninja -DENGINE=G2A -DCMAKE_BUILD_TYPE=Release     # Gothic II and Archolos
-cmake --build build
-cmake -S . -B build-g1 -G Ninja -DENGINE=G1 -DCMAKE_BUILD_TYPE=Release   # Gothic I
-cmake --build build-g1
-```
-
-Build both before you are done with a change in `src\`.
 
 ## How the code works
 
@@ -39,3 +24,27 @@ Build both before you are done with a change in `src\`.
 ## Skills
 
 - `.claude\skills\test-plugin\SKILL.md`: which test to run after a change, how to read a failure, how to add a test. Read it before you start the game.
+
+## Tools
+
+They are commands of [gothic-union-root](https://github.com/Mimikkk/gothic-union-root), also in this folder alone:
+
+| Command | |
+|---|---|
+| `cargo xtask build`, `check`, `lint` | both engines, the tests without the game, style and warnings |
+| `cargo xtask play tests\defaults.txt --game archolos` | a script in hidden test copies of a game |
+| `cargo xtask quicktest` | the game with the plugin against the game alone, see `docs\QUICKTEST.md` |
+| `cargo xtask crash newest` | the last crash report with names |
+| `cargo xtask profile`, `rank` | where the time goes |
+| `cargo xtask engine`, `dis` | the counterpart of an address in the other engine, machine code |
+| `cargo xtask saves` | compares savegames |
+
+## Rules
+
+They are the same for all plugins and stand in [gothic-union-root](https://github.com/Mimikkk/gothic-union-root): `AGENTS.md`, `.claude\rules\` (languages of the players, renderers, Rust, C++, tests) and
+`.claude\skills\`. Work there when you can, this repository is its `addons\gothic-union-fastsave`. The most important ones:
+
+- Every text for players in **Polish and English**, in the same commit.
+- It has to work with **GD3D11 of SaiyansKing** (the default of Archolos) and with **DXVK**.
+- Only Rust, C++ and HLSL. What a script would do is a command of `cargo xtask`, which also works in this folder alone.
+- `cargo xtask lint`, `build --strict` (every engine) and `check` before a commit. The game only in test copies, `cargo xtask play`.

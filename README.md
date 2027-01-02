@@ -48,17 +48,16 @@ To uninstall, delete `zFastSaveLoad.dll` and `zFastSaveLoad.d` in `System\Autoru
 
 ## Build
 
-You need Visual Studio 2022 with *Desktop development with C++*.
+Needs Visual Studio 2022 with *Desktop development with C++*, and [Rust](https://rustup.rs).
 
-```powershell
+```
 git clone --recurse-submodules https://github.com/Mimikkk/gothic-union-fastsave.git
 cd gothic-union-fastsave
-powershell -ExecutionPolicy Bypass -File tools\dev.ps1
+cargo xtask build
+cargo xtask install archolos     or g2, g1, or the folder of a game
 ```
 
-This builds the plugin and copies it into Archolos (`$Archolos` in `tools\common.ps1`). For another game set `$env:GOTHIC_DIR` to its folder.
-
-More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).
+The same commands for all my plugins: [gothic-union-root](https://github.com/Mimikkk/gothic-union-root). More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPOSAL.md), [other plugins](docs/OTHER-PLUGINS.md).
 
 ## Credits
 

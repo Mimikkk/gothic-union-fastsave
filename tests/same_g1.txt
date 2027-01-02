@@ -1,5 +1,5 @@
 # Gothic I: the same save, loaded and saved again in the same frame. Slots 8 to 10: everything off. 11: on, 12: on and with kept
-# objects, 13: written in the background. 7: loaded with everything off from 12. Compare the files with: tools\engine same
+# objects, 13: written in the background. 7: loaded with everything off from 12. Compare the files with: cargo xtask engine same
 opts 0
 load 1
 wait 30

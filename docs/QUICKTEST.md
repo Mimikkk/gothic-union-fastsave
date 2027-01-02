@@ -1,17 +1,16 @@
 # quicktest: does the plugin load and save the same game?
 
-`tools\quicktest` plays in copies of Gothic II and Archolos that nobody sees or hears. It compares the plugin with the game alone, by itself:
+`cargo xtask quicktest` plays in copies of Gothic II and Archolos that nobody sees or hears. It compares the plugin with the game alone, by itself:
 every field of the savegames, and the whole state of the game after a load. Your own game and your saves are only read, once, for the copy.
 
-It tests the `zFastSaveLoad.dll` that players get. Gothic I is not supported, use [`tools\selftest.ps1`](TESTS.md) there.
+It tests the `zFastSaveLoad.dll` that players get. Gothic I is not supported, use [`cargo xtask play`](TESTS.md) there.
 
 ## Prepare
 
-You need what the plugin needs, the .NET SDK (8 or newer), and some hundred MB of disk for each copy when it is on the disk of the game.
+You need what the plugin needs, and some hundred MB of disk for each copy when it is on the disk of the game.
 
-```powershell
-tools\quicktest\build.ps1
-tools\quicktest\bin\quicktest.exe prepare "<folder of the game>" "<new folder>"
+```
+cargo xtask quicktest prepare "<folder of the game>" "<new folder>"
 ```
 
 - Large files are shared with your game (hard links), so nothing may write to `Data` in the copy.
@@ -21,12 +20,12 @@ tools\quicktest\bin\quicktest.exe prepare "<folder of the game>" "<new folder>"
 
 ## Run
 
-```powershell
-tools\quicktest\bin\quicktest.exe check --quick             # after a change
-tools\quicktest\bin\quicktest.exe check                     # everything, takes hours
-tools\quicktest\bin\quicktest.exe check chaos night         # some scenarios. "check x" lists the names
-tools\quicktest\bin\quicktest.exe script all                # the scripts of tests\ in the copies
-tools\quicktest\bin\quicktest.exe script verify_all retry
+```
+cargo xtask quicktest check --quick             # after a change
+cargo xtask quicktest check                     # everything, takes hours
+cargo xtask quicktest check chaos night         # some scenarios. "check x" lists the names
+cargo xtask quicktest script all                # the scripts of tests\ in the copies
+cargo xtask quicktest script verify_all retry
 ```
 
 | Option | |
@@ -50,7 +49,7 @@ Each scenario has a moment to save, and something that is played before every lo
 4. **The savegame without the plugin.** It has to give the same game there as a savegame that the game wrote alone.
 
 What the two games without the plugin do not agree on is chance and does not count. A few more differences have a rule with its reason in
-`tool\Rules.cs`. A test never passes when the plugin was not in the game, when its options were off, or when none of them did anything.
+`tools\quicktest\src\rules.rs` of [gothic-union-root](https://github.com/Mimikkk/gothic-union-root). A test never passes when the plugin was not in the game, when its options were off, or when none of them did anything.
 
 There are also tests for savegames that were replaced, a full disk, a clone of `SaveWhilePlaying` that dies, also with a load right after it (`clone-dies`),
 the first load after the start with and without the file of `WorldCacheFile`, savegames loaded in turn, thirty saves in the background right after a load,
@@ -80,5 +79,5 @@ main map that the copy starts from. Scripts for Gothic I are left out, those wit
 
 ## Without a game
 
-`tools\quicktest\test.ps1` tests the comparison itself, the rules and the reading of logs and savegames in some seconds. GitHub Actions runs it for
+`cargo test -p quicktest` in gothic-union-root tests the comparison itself, the rules and the reading of logs and savegames in some seconds. GitHub Actions runs it for
 every pull request and builds the plugin for both engines.

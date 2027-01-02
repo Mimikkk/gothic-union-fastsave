@@ -1,5 +1,5 @@
 # SaveWhilePlaying: the same moment saved normally (13), in the background (14) and normally again (11): compare 14 with 11
-# (tools\samesave.py). Then real saves, one of them right before a load and one right before quitting
+# (cargo xtask saves files). Then real saves, one of them right before a load and one right before quitting
 opt FastKeepWorld 0
 opt SaveWhilePlaying 1
 load 17

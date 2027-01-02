@@ -1,5 +1,5 @@
 // zFastSaveLoad - scripted in-game test driver.
-// Only active when the environment variable ZFSL_SELFTEST names a script file (tools\selftest.ps1 sets it).
+// Only active when the environment variable ZFSL_SELFTEST names a script file (cargo xtask play sets it).
 // One command per line, '#' starts a comment:
 //   new                      a new game, only from the main menu
 //   load N / save N          through CGameManager, like the menu does
@@ -92,7 +92,7 @@ static bool Configure(const Cmd& c) {  // commands that need no running game
   return true;
 }
 
-// The state of the scripts as text, to compare it between two loads (tools\samescripts.py)
+// The state of the scripts as text, to compare it between two loads (cargo xtask saves scripts)
 static void DumpScripts(const std::string& name) {
   CreateDirectoryA("zFastSaveLoad", nullptr);
   CreateDirectoryA("zFastSaveLoad\\scripts", nullptr);

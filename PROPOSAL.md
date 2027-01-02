@@ -108,7 +108,7 @@ Port the call tree and sampling profiler using the mapped addresses. Main roots:
 | `oCGame::Render` (frame watch) / `zCMenu::Render` (startup end) | `0x0063DBE0` / `0x004D0DA0` | `0x006C86A0` / `0x004DDC20` |
 | `zCParser::SaveGlobalVars` / `LoadGlobalVars` | `0x006ED5C0` / `0x006ED8C0` | `0x00796C40` / `0x00797170` |
 
-`tools/flame.py` works unchanged with `Gothic_II_Addon\Names.txt`.
+`cargo xtask profile` works unchanged with `Gothic_II_Addon\Names.txt`.
 Profile four scenarios: F12 in the same world, load from the main menu, save, and a level change (Mainland → Sewers → back).
 Profile them with the three new plugins installed, because that is how the game will be played.
 
