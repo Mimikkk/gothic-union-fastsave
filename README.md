@@ -67,3 +67,7 @@ More: [how it works](docs/HOW-IT-WORKS.md), [tests](docs/TESTS.md), [plan](PROPO
 - [Inesteem](https://github.com/Inesteem): no more false warnings about low memory with Wine on macOS
 
 [All contributors](https://github.com/Mimikkk/gothic-union-fastsave/graphs/contributors)
+
+## License
+
+[MIT with one added condition](LICENSE): Anthropic may not train models on it. Parts made by others keep their own licenses.
