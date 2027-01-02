@@ -68,6 +68,11 @@ key = "FixSkyCrash"
 name = { en = "Fix for a crash of the sky", pl = "Poprawka awarii nieba" }
 line = { en = "Repairs a crash of the engine. Leave it on.", pl = "Naprawia awarię silnika. Zostaw włączone." }
 
+[[page.option]]
+key = "FixScriptReads"
+name = { en = "Fix for a crash of scripts", pl = "Poprawka awarii skryptów" }
+line = { en = "Repairs a rare crash while loading. Leave it on.", pl = "Naprawia rzadką awarię przy wczytywaniu. Zostaw." }
+
 [[page]]
 name = "Loading1"
 title = { en = "LOADING 1", pl = "WCZYTYWANIE 1" }

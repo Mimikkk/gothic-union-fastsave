@@ -1,9 +1,10 @@
-// zFastSaveLoad - protection against two crashes that are not caused by loading itself (GitHub issue #1).
+// zFastSaveLoad - protection against crashes that are not caused by loading itself (GitHub issue #1).
 //
 //  LowMemoryWarningMB  the game is a 32-bit process. When its address space runs out, saving and loading crash in the
 //                      engine (zCBuffer does not check its allocation). A message on the screen tells the player in time.
 //  FixSkyCrash         zCPolygon::ClipToFrustum copies vertices into a table of 8,199 entries without checking for its end.
 //                      Behind the table is its own counter, so an overflow leads to writes to random addresses.
+//  FixScriptReads      scripts read a letter as four bytes, which crashes at the very end of memory.
 
 #include <Windows.h>
 #include <Union/Hook.h>
@@ -20,6 +21,7 @@ namespace GOTHIC_ENGINE {
 
 int g_lowMemoryMB = 250;  // 0 = no warning
 bool g_fixSkyCrash = true;
+bool g_fixScriptReads = true;
 
 // ---------------------------------------------------------------- low memory warning
 static const unsigned kNeedBlockMB = 50;  // a save needs one block of 25 MB
@@ -62,6 +64,65 @@ int __fastcall ClipToFrustum_h(void* poly, int planes) {
     ((void(__cdecl*)())ENG(0x005B79F0, 0x005960A0))();  // zCPolygon::PrepareRendering
   }
   return Hook_ClipToFrustum(poly, planes);
+}
+
+// ---------------------------------------------------------------- scripts that read past the end of memory
+// Scripts read a letter as a number of four bytes and keep one of them (MEM_ReadByte and STR_ToInt of Ikarus). In the last three bytes before memory that is not
+// there this crashes, seen in a load of Archolos without this plugin: _BR_LoadGame > _PM_StringToObject > STR_ToInt. The bytes that exist are read, the others are 0.
+static bool ReadWhatIsThere(CONTEXT& c, unsigned next) {
+  const unsigned from = c.Eax;
+  if ((next & 0xFFF) || from >= next || next - from > 3) return false;
+  MEMORY_BASIC_INFORMATION m{};
+  if (!VirtualQuery((void*)from, &m, sizeof(m)) || m.State != MEM_COMMIT || (m.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+  const unsigned char* code = (const unsigned char*)c.Eip;
+  unsigned value = 0;
+  memcpy(&value, (void*)from, next - from);
+  if (code[0] != 0x8B) return false;
+  if (code[1] == 0x00) c.Eax = value;       // mov eax, [eax]
+  else if (code[1] == 0x08) c.Ecx = value;  // mov ecx, [eax]
+  else return false;                        // mov edi, [eax] belongs to +=, which writes there
+  c.Eip += 2;
+  return true;
+}
+static LONG CALLBACK ScriptReads(EXCEPTION_POINTERS* e) {
+  const EXCEPTION_RECORD& r = *e->ExceptionRecord;
+  if (r.ExceptionCode != EXCEPTION_ACCESS_VIOLATION || r.NumberParameters < 2 || r.ExceptionInformation[0] != 0 || !g_fixScriptReads)
+    return EXCEPTION_CONTINUE_SEARCH;
+  // zCParser::PopDataValue to the end of zCParser::DoStack
+  const unsigned at = e->ContextRecord->Eip;
+  if (at < ENG(0x007918B0, 0x006E8550) || at >= ENG(0x0079272D, 0x006E93CD)) return EXCEPTION_CONTINUE_SEARCH;
+  if (!ReadWhatIsThere(*e->ContextRecord, (unsigned)r.ExceptionInformation[1])) return EXCEPTION_CONTINUE_SEARCH;
+  static long count = 0;
+  if (++count <= 5)
+    Diag::Log("a script read past the end of memory at %08X, the original would have crashed%s", (unsigned)r.ExceptionInformation[1],
+              count == 5 ? "  (not logged any more)" : "");
+  return EXCEPTION_CONTINUE_EXECUTION;
+}
+void Fixes_Init() { AddVectoredExceptionHandler(1, ScriptReads); }
+
+// For SelfTest: the last 1 to 3 bytes of a page with nothing behind it, by the engine alone and by a function of Ikarus where the scripts have it
+void Fixes_TestScriptReads() {
+  char* page = (char*)VirtualAlloc(nullptr, 0x2000, MEM_RESERVE, PAGE_NOACCESS);
+  if (!page || !VirtualAlloc(page, 0x1000, MEM_COMMIT, PAGE_READWRITE)) return;
+  const int function = parser->GetIndex(zSTRING("MEM_READBYTE"));
+  for (int left = 1; left <= 4; left++) {
+    char* at = page + 0x1000 - left;
+    memset(at, 0, left);
+    at[0] = char(-89);  // A7
+    parser->datastack.Push((int)at);
+    parser->datastack.Push(zPAR_TOK_PUSHVAR);
+    const int value = parser->PopDataValue();
+    int byte = 0xA7;
+    if (function > 0) {
+      parser->datastack.Push((int)at);
+      parser->datastack.Push(zPAR_TOK_PUSHINT);
+      parser->DoStack(parser->symtab.table[function]->single_intdata);
+      byte = parser->PopDataValue();
+    }
+    Diag::Log("%sSELFTEST scriptreads: %d bytes left, %X, %s %X", value == 0xA7 && byte == 0xA7 ? "" : "!!! ", left, value,
+              function > 0 ? "MEM_ReadByte" : "no Ikarus", byte);
+  }
+  VirtualFree(page, 0, MEM_RELEASE);
 }
 
 #if ENGINE_G1

@@ -246,6 +246,9 @@ void Heap_SessionEnd();
 // Fixes.cpp
 extern int g_lowMemoryMB;
 extern bool g_fixSkyCrash;
+extern bool g_fixScriptReads;
+void Fixes_Init();
+void Fixes_TestScriptReads();
 void Fixes_OnFrame();
 
 // SelfTest.cpp: scripted runs, only active when the environment variable ZFSL_SELFTEST names a script

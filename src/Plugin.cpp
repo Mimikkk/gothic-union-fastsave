@@ -945,6 +945,7 @@ static void ReadSettings() {
   g_soundCacheMB = Setting("SoundCacheMB", 100);
   g_soundCacheMs = Setting("SoundCacheMs", 600000);
   g_fixSkyCrash = Setting("FixSkyCrash", 1) != 0;
+  g_fixScriptReads = Setting("FixScriptReads", 1) != 0;
   for (int i = 0; i < OPT_COUNT; i++) g_optMode[i] = OptSupported(i) ? Setting(g_optKeys[i], g_optDefault[i]) : 0;
 }
 void SelfTest_ReadSettings() { ReadSettings(); }
@@ -1017,6 +1018,7 @@ static void Attach() {
   std::string ini = dir + "Gothic.ini";
   Diag::Init(dir + "zFastSaveLoad\\", ZFSL_VERSION);
   Diag::SetReportExtra(&ReportExtra);
+  Fixes_Init();
   BackgroundSave_SetFallback(&SaveAgain);
   Diag::SetBeforeExit([] {
     BackgroundSave_Wait();

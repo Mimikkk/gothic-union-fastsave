@@ -230,9 +230,23 @@ instance MenuItem_Main_FixSkyCrash_Value(C_VALUE)
   text[0]        = Text("Off|On", "Wy³.|W³.");
 };
 
+instance MenuItem_Main_FixScriptReads(C_NAME)
+{
+  Row     = 8;
+  posy    = Row_PY + Row_DY * Row;
+  text[0] = Text("Fix for a crash of scripts", "Poprawka awarii skryptów");
+  text[1] = Text("Repairs a rare crash while loading. Leave it on.", "Naprawia rzadk¹ awariê przy wczytywaniu. Zostaw.");
+};
+
+instance MenuItem_Main_FixScriptReads_Value(C_VALUE)
+{
+  onchgsetoption = "FixScriptReads";
+  text[0]        = Text("Off|On", "Wy³.|W³.");
+};
+
 instance MenuItem_Main_ToLoading1(C_LINK)
 {
-  Row              = 9;
+  Row              = 10;
   posy             = Row_PY + Row_DY * Row;
   text[0]          = Text("Loading 1 ...", "Wczytywanie 1 ...");
   text[1]          = Text("Single speedups, to look for a problem.", "Pojedyncze przyspieszenia, do szukania problemu.");
@@ -241,7 +255,7 @@ instance MenuItem_Main_ToLoading1(C_LINK)
 
 instance MenuItem_Main_ToLoading2(C_LINK)
 {
-  Row              = 10;
+  Row              = 11;
   posy             = Row_PY + Row_DY * Row;
   text[0]          = Text("Loading 2 ...", "Wczytywanie 2 ...");
   text[1]          = Text("Single speedups, to look for a problem.", "Pojedyncze przyspieszenia, do szukania problemu.");
@@ -250,7 +264,7 @@ instance MenuItem_Main_ToLoading2(C_LINK)
 
 instance MenuItem_Main_ToRest(C_LINK)
 {
-  Row              = 11;
+  Row              = 12;
   posy             = Row_PY + Row_DY * Row;
   text[0]          = Text("Saving and playing ...", "Zapis i gra ...");
   text[1]          = Text("Single speedups, to look for a problem.", "Pojedyncze przyspieszenia, do szukania problemu.");

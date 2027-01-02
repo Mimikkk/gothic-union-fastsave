@@ -7,7 +7,7 @@ the table into it to change it, while the game is closed. Keys with their defaul
 
 **Safe to switch off:** everything called `Fast...` only makes the game faster, and so do `WorldCacheFile` and `KeepResources`. The game then does that work in its own way.
 **Experimental:** `FastKeepWorld`. If something in the world looks wrong after a load, switch it off first.
-**Better leave on:** `KeepPreviousSave` and `FixSkyCrash`, they protect saves and prevent a crash.
+**Better leave on:** `KeepPreviousSave`, `FixSkyCrash` and `FixScriptReads`, they protect saves and prevent crashes.
 0 = off, 1 = on, 2 = alternate per load (for measuring), 3 = on and compare every result with the original (slow, marked V).
 
 | Key | Default | What it speeds up |
@@ -68,6 +68,7 @@ the table into it to change it, while the game is closed. Keys with their defaul
 | `KeepResourcesMinFreeMB` | 1200 | `KeepResources` is skipped below this much free address space |
 | `LowMemoryWarningMB` | 250 | Shows a message when less address space than this is free, or no block of 50 MB: the game would soon crash while saving or loading. 0 = off |
 | `FixSkyCrash` | 1 | Resets the engine's table of clipped vertices before it overflows (crashes in `zCPolygon::ClipToFrustum` / `ClipToPlane`) |
+| `FixScriptReads` | 1 | Scripts read a letter as four bytes. At the very end of memory that crashed the game now and then in a load of Archolos (`STR_ToInt`, called by LeGo). Now only the bytes that exist are read |
 | `Profiler` | 0 | 1 = sampling profiler, view the dumps with `cargo xtask profile` |
 
 ## The previous save

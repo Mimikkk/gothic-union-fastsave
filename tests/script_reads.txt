@@ -1,0 +1,7 @@
+# FixScriptReads: the last bytes of memory, read by scripts. Each line has to say A7 twice. With "ini FixScriptReads 0" and "settings"
+# before it the game crashes here. Any save will do
+load 2
+wait 100
+scriptreads
+wait 20
+quit

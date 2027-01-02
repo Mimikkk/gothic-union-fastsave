@@ -26,6 +26,7 @@
 //   profile 0|1              sampling profiler
 //   sample 1 / sample 0      sampling profiler while playing; "sample 1 slow" keeps only frames slower than "stutter"
 //   log TEXT                 note in the log
+//   scriptreads              reads the last bytes of a page through the script machine (FixScriptReads)
 //   crash / crashthread      write to address 0 (tests the crash reports)
 //   quit                     leave the game normally
 #include <Windows.h>
@@ -262,6 +263,7 @@ static void RunCommands() {
       Sampler::Begin();
     } else Sampler::End("PLAY");
   } else if (c.op == "lowmem") g_lowMemoryMB = atoi(c.a.c_str());
+  else if (c.op == "scriptreads") Fixes_TestScriptReads();
   else if (c.op == "crash") *(volatile int*)0 = 1;
   else if (c.op == "crashthread") CloseHandle(CreateThread(nullptr, 0, CrashThreadProc, nullptr, 0, nullptr));
   else if (c.op == "ini") zoptions->WriteString(zSTRING("ZFASTSAVELOAD"), c.a.c_str(), zSTRING(c.b.c_str()), 0);
