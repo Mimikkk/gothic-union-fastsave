@@ -17,6 +17,7 @@ cargo xtask quicktest prepare "<folder of the game>" "<new folder>"
 - The copy starts from your newest savegame of every map. `--save <folder of a savegame>` takes others.
 - The plugin needs Union in the game. `--add <folder>` puts Union or GD3D11 on top of a game without it.
 - The savegames have to be from the version of the game that you copy. For Archolos one from the mainland is needed.
+- Gothic II needs `useQuickSaveKeys=1` in `<copy>\.quicktest\ini\Gothic.ini`, or the keys for quick saves do nothing.
 
 ## Run
 

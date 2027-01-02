@@ -1,9 +1,9 @@
+local/
 *.log
 .vs/
 build/
 out/
 prof/
 results/
-__pycache__/
 build-g1/
-tools/engine/target/
+target/

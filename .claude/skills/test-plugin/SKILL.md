@@ -59,7 +59,7 @@ one with the original: `--set FastItemScripts=3`.
 
 **A rule in `rules.rs` is the last resort.** It needs a reason that was measured or read in the machine code, as narrow as possible. `Every(...)` is for
 what two games without the plugin do not agree on either. All other rules are only for a load that keeps the living world instead of building it
-again, and hide nothing of any other load. Never excuse what a player can see or what a savegame holds: `NeverExcused` guards that.
+again, and hide nothing of any other load. Never excuse what a player can see or what a savegame holds: `nothing_that_a_player_sees_is_ever_excused` guards that.
 
 ## A new test
 
@@ -68,7 +68,7 @@ Every bug that was fixed gets one that fails without the fix.
 - **A new option**: give it mode 3, and add it to `tests\verify_all.txt`. Add its number in the log to `Proofs` in `load_log.rs`, so that quicktest can tell whether
   it was at work.
 - **A new scenario**: add a line to `scenarios.rs`. `Before` leads to the moment of the save, `Play` is what happens before each load. A new step is an order in
-  `quicklab\`, between two frames. Try the steps first: `quicktest try market "mess 5" save "wait 5" load "dump a"`.
+  `tools\quicktest\lab\` of gothic-union-root, between two frames. Try the steps first: `quicktest try market "mess 5" save "wait 5" load "dump a"`.
 - Run it against the plugin without the fix. It has to fail, and for the right reason. Then run it with the fix.
 
 ## Rules for every run
