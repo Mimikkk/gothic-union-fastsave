@@ -20,7 +20,7 @@
 #include "KeepWorld.h"
 #include "Diag.h"
 
-#define ZFSL_VERSION "1.9.2-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
+#define ZFSL_VERSION "1.9.3-" ENGINE_TAG " (" __DATE__ " " __TIME__ ")"
 
 HOOKSPACE(zFastSaveLoad_Main, GetGameVersion() == OUR_ENGINE && ZFSL_Active());
 
